@@ -1,4 +1,6 @@
+import org.gradle.process.ExecOperations
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -31,7 +33,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "TextTools"
-            packageVersion = "1.1.4"
+            packageVersion = "1.1.5"
             description = "TextTools"
             vendor = "BelyaevAD"
             modules("java.sql", "java.net.http", "java.management", "jdk.unsupported")
@@ -50,6 +52,13 @@ compose.desktop {
     }
 }
 
+interface ExecOpsService {
+    @get:Inject
+    val execOperations: ExecOperations
+}
+
+val execOps = objects.newInstance<ExecOpsService>().execOperations
+
 tasks.register("prepareLightShim") {
     val outDir = layout.buildDirectory.dir("wix-shim")
     val source = rootProject.layout.projectDirectory.file("packaging/windows/LightShim.cs")
@@ -62,7 +71,7 @@ tasks.register("prepareLightShim") {
         val dir = outDir.get().asFile
         dir.mkdirs()
         val csc = File(System.getenv("WINDIR"), "Microsoft.NET/Framework64/v4.0.30319/csc.exe")
-        exec {
+        execOps.exec {
             commandLine(csc.absolutePath, "/nologo", "/out:${dir.resolve("light.exe")}", source.asFile.absolutePath)
         }
         script.asFile.copyTo(dir.resolve("light-multilang.ps1"), overwrite = true)
@@ -197,7 +206,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
                 .filter { it.isFile && it.extension.equals("msi", true) }
                 .maxByOrNull { it.lastModified() }
         checkNotNull(msi) { "packageMsi produced no .msi under ${destinationDir.get().asFile}" }
-        project.exec {
+        execOps.exec {
             commandLine(
                 "powershell.exe",
                 "-NoLogo",

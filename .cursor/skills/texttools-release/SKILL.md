@@ -15,6 +15,10 @@ Delete the build output and rebuild every package, even if `dist/` already conta
 
 Copy the new msi and deb into `dist/`. Those files, and a DMG only when the Mac script produced one, are the only release assets.
 
+## Local install
+
+After copying `dist/TextTools-X.Y.Z.msi` on Windows, upgrade the locally installed copy in place (`msiexec /i dist\TextTools-X.Y.Z.msi /passive /norestart`) and verify the new version starts so the user can test it right away.
+
 ## Version
 
 The number has three parts, as in `1.1.123`. The changelog heading, `packageVersion`, the installer name `TextTools-X.Y.Z.msi`, and the tag are that same number. A user-visible change gets its own heading `## vX.Y.Z — YYYY-MM-DD` and the last part increases by one. Do not batch that change into a two-part heading such as `v1.2`. Tags `v1.0` and `v1.1` stay as published. The first three-part release after `v1.1` is `v1.1.1`.

@@ -66,6 +66,19 @@ class SettingsFormTest {
         assertNull(ready(form).retargetUrl)
     }
 
+    @Test
+    fun hotkeyValidationUsesPlatformChordRules() {
+        val form = form()
+        form.hotkey = "^!я"
+        assertEquals(SaveResult.Blocked(SettingsNotice.HotkeyBad("^!я")), form.trySave())
+        form.hotkey = "^!F12"
+        assertTrue(form.trySave() is SaveResult.Ready)
+        form.hotkeyRepeat = "^!я"
+        assertEquals(SaveResult.Blocked(SettingsNotice.HotkeyBad("^!я")), form.trySave())
+        form.hotkeyRepeat = "^+F12"
+        assertTrue(form.trySave() is SaveResult.Ready)
+    }
+
     private fun form(key: String = ""): SettingsForm =
         SettingsForm(
             Settings(

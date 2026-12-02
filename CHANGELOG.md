@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.5 — 2026-12-02
+
+- Hotkey validation in Settings now uses the exact same chord rules as Windows registration and rejects non-ASCII single-letter keys (such as `^!я`) before saving.
+- Windows DPAPI secret protection and window/caret inspection now use standard `jna-platform` bindings, with explicit safety for empty values and invalid zero-byte secret files.
+- Updated the Gradle build to Gradle 9.7.1 and removed legacy AutoHotkey/unused files and internal audit notes from `main`.
+
+Downloads for this version are the Windows installer `TextTools-1.1.5.msi`. The Debian package and the macOS disk image were not rebuilt for this release: `./gradlew clean :app:packageDeb` and `sh packaging/macos/package-dmg.sh`.
+
 ## v1.1.4 — 2026-11-14
 
 - Window positions are kept when the program is upgraded. They are stored in `%APPDATA%\TextTools`, and a newer file left in the install folder is moved there once.

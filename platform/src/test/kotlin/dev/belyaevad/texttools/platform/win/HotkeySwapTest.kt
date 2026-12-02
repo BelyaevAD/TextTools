@@ -181,6 +181,16 @@ class HotkeySwapTest {
             hotkeys.stop()
         }
     }
+
+    @Test
+    fun isValidHotkeyMatchesWindowsChordRules() {
+        listOf("^!Space", "^+F12", "!a", "#0", "Enter", "Tab", "Esc", "Escape", "F1").forEach { spec ->
+            assertTrue(isValidHotkey(spec))
+        }
+        listOf("", "^!", "^!я", "^!٠", "^!F0", "^!F13", "not a chord").forEach { spec ->
+            assertFalse(isValidHotkey(spec))
+        }
+    }
 }
 
 private fun chord(spec: String): Chord = parseChord(spec) ?: error("chord was not parsed")

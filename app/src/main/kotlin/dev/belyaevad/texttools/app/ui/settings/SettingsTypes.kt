@@ -142,25 +142,6 @@ internal fun parseClip(raw: String): Double? {
     return text.toDoubleOrNull()
 }
 
-/** Same chords the Windows hotkey parser accepts, such as `^!Space`. */
-internal fun ahkHotkey(spec: String): Boolean {
-    if (spec.isEmpty()) return false
-    var index = 0
-    while (index < spec.length && spec[index] in "^!+#") index++
-    val key = spec.substring(index)
-    if (key.isEmpty()) return false
-    when (key.lowercase()) {
-        "space", "enter", "tab", "esc", "escape" -> return true
-    }
-    if (key.length == 1) {
-        val character = key[0]
-        return character in 'a'..'z' || character in 'A'..'Z' || character in '0'..'9'
-    }
-    if (key.length !in 2..3 || (key[0] != 'f' && key[0] != 'F')) return false
-    val number = key.drop(1).toIntOrNull() ?: return false
-    return number in 1..12
-}
-
 internal fun uiChoices(
     current: String,
     bundled: List<UiLanguageChoice>,

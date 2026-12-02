@@ -11,6 +11,7 @@ import dev.belyaevad.texttools.domain.mergeModels
 import dev.belyaevad.texttools.domain.modelIsUseless
 import dev.belyaevad.texttools.domain.normalizeProxy
 import dev.belyaevad.texttools.domain.replaceModels
+import dev.belyaevad.texttools.platform.win.isValidHotkey
 
 internal sealed interface ProxyRead {
     data class Ok(
@@ -251,8 +252,8 @@ class SettingsForm(
         if (repeat.isNotEmpty() && menu.equals(repeat, ignoreCase = true)) {
             return SaveResult.Blocked(SettingsNotice.HotkeySame)
         }
-        if (!ahkHotkey(menu)) return SaveResult.Blocked(SettingsNotice.HotkeyBad(menu))
-        if (repeat.isNotEmpty() && !ahkHotkey(repeat)) return SaveResult.Blocked(SettingsNotice.HotkeyBad(repeat))
+        if (!isValidHotkey(menu)) return SaveResult.Blocked(SettingsNotice.HotkeyBad(menu))
+        if (repeat.isNotEmpty() && !isValidHotkey(repeat)) return SaveResult.Blocked(SettingsNotice.HotkeyBad(repeat))
         if (defaultModel.trim().isEmpty()) return SaveResult.Blocked(SettingsNotice.ModelEmpty)
         val clip = parseClip(clipWait) ?: return SaveResult.Blocked(SettingsNotice.ClipBad)
         val accepted =

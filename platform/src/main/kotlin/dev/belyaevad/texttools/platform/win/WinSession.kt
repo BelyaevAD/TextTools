@@ -3,10 +3,9 @@ package dev.belyaevad.texttools.platform.win
 import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
-import com.sun.jna.Structure
 import com.sun.jna.platform.win32.Advapi32
 import com.sun.jna.platform.win32.Advapi32Util
-import com.sun.jna.platform.win32.Crypt32
+import com.sun.jna.platform.win32.Crypt32Util
 import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.Win32Exception
@@ -59,7 +58,6 @@ private const val MODIFIER_POLL_MILLIS = 10L
 private const val CLIP_LOCK_TRIES = 5
 private const val CLIP_LOCK_PAUSE_MILLIS = 20L
 private const val ERROR_ALREADY_EXISTS = 183
-private const val TOKEN_ELEVATION = 20
 private const val CF_BITMAP = 2
 private const val MENU_MARGIN_PX = 6
 private const val RESULT_GAP_PX = 12
@@ -123,6 +121,9 @@ internal fun parseChord(spec: String): Chord? {
     val key = virtualKey(spec.substring(index)) ?: return null
     return Chord(modifiers, key)
 }
+
+/** True when [spec] parses as a Windows RegisterHotKey chord, such as `^!Space`. */
+fun isValidHotkey(spec: String): Boolean = parseChord(spec) != null
 
 internal interface HotkeyPort {
     fun register(
@@ -524,9 +525,9 @@ internal fun controlBounds(hwnd: HWND): WindowBounds? {
     return try {
         val threadId = User32.INSTANCE.GetWindowThreadProcessId(hwnd, null)
         if (threadId == 0) return null
-        val info = GuiThreadInfo()
+        val info = WinUser.GUITHREADINFO()
         info.cbSize = info.size()
-        if (!CaretUser32.INSTANCE.GetGUIThreadInfo(threadId, info)) return null
+        if (!User32.INSTANCE.GetGUIThreadInfo(threadId, info)) return null
         val control = info.hwndCaret ?: info.hwndFocus ?: return null
         val rect = RECT()
         if (!User32.INSTANCE.GetWindowRect(control, rect)) return null
@@ -546,9 +547,9 @@ fun caretScreenPoint(hwnd: HWND): ScreenPoint? {
     return try {
         val threadId = User32.INSTANCE.GetWindowThreadProcessId(hwnd, null)
         if (threadId == 0) return null
-        val info = GuiThreadInfo()
+        val info = WinUser.GUITHREADINFO()
         info.cbSize = info.size()
-        if (!CaretUser32.INSTANCE.GetGUIThreadInfo(threadId, info)) return null
+        if (!User32.INSTANCE.GetGUIThreadInfo(threadId, info)) return null
         val caret = info.hwndCaret ?: return null
         val peer = caret.pointer ?: return null
         if (Pointer.nativeValue(peer) == 0L) return null
@@ -703,7 +704,8 @@ enum class SecretSlot { ApiKey, ProxyUrl }
 /** The OS secret store is missing or refused the call. The message never contains the secret. */
 class SecretStoreException(
     message: String,
-) : RuntimeException(message)
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
 
 internal interface SecretProtector {
     fun protect(plain: ByteArray): ByteArray
@@ -1118,8 +1120,8 @@ private fun virtualKey(name: String): Int? {
         "esc", "escape" -> KeyEvent.VK_ESCAPE
         else ->
             when {
-                name.length == 1 && name[0].isLetter() -> KeyEvent.VK_A + (name[0].uppercaseChar() - 'A')
-                name.length == 1 && name[0].isDigit() -> KeyEvent.VK_0 + (name[0] - '0')
+                name.length == 1 && (name[0] in 'a'..'z' || name[0] in 'A'..'Z') -> KeyEvent.VK_A + (name[0].uppercaseChar() - 'A')
+                name.length == 1 && name[0] in '0'..'9' -> KeyEvent.VK_0 + (name[0] - '0')
                 name.length in 2..3 && (name[0] == 'f' || name[0] == 'F') -> functionKey(name.drop(1))
                 else -> null
             }
@@ -1170,46 +1172,21 @@ private class DirectorySecretBytes(
 }
 
 internal object DpapiProtector : SecretProtector {
-    override fun protect(plain: ByteArray): ByteArray = transform(plain, protect = true)
-
-    override fun unprotect(blob: ByteArray): ByteArray = transform(blob, protect = false)
-
-    private fun transform(
-        input: ByteArray,
-        protect: Boolean,
-    ): ByteArray {
-        if (!windowsHost()) throw SecretStoreException("The Windows secret store is unavailable")
-        val output = WinCrypt.DATA_BLOB()
-        val ok =
-            if (protect) {
-                Crypt32.INSTANCE.CryptProtectData(
-                    WinCrypt.DATA_BLOB(input),
-                    null,
-                    null,
-                    null,
-                    null,
-                    WinCrypt.CRYPTPROTECT_UI_FORBIDDEN,
-                    output,
-                )
-            } else {
-                Crypt32.INSTANCE.CryptUnprotectData(
-                    WinCrypt.DATA_BLOB(input),
-                    null,
-                    null,
-                    null,
-                    null,
-                    WinCrypt.CRYPTPROTECT_UI_FORBIDDEN,
-                    output,
-                )
-            }
-        if (!ok || output.pbData == null) {
-            val code = Kernel32.INSTANCE.GetLastError()
-            throw SecretStoreException("The Windows secret store is unavailable ($code)")
+    override fun protect(plain: ByteArray): ByteArray =
+        runDpapi {
+            Crypt32Util.cryptProtectData(plain, WinCrypt.CRYPTPROTECT_UI_FORBIDDEN)
+                ?: throw SecretStoreException("The Windows secret store is unavailable")
         }
+
+    override fun unprotect(blob: ByteArray): ByteArray =
+        runDpapi { Crypt32Util.cryptUnprotectData(blob, WinCrypt.CRYPTPROTECT_UI_FORBIDDEN) ?: ByteArray(0) }
+
+    private inline fun runDpapi(block: () -> ByteArray): ByteArray {
+        if (!windowsHost()) throw SecretStoreException("The Windows secret store is unavailable")
         return try {
-            output.getData() ?: ByteArray(0)
-        } finally {
-            Kernel32.INSTANCE.LocalFree(output.pbData)
+            block()
+        } catch (error: Win32Exception) {
+            throw SecretStoreException("The Windows secret store is unavailable (${error.errorCode})", error)
         }
     }
 }
@@ -1230,19 +1207,19 @@ private fun readElevation(pid: Int): Boolean? {
         val token = WinNT.HANDLEByReference()
         if (!Advapi32.INSTANCE.OpenProcessToken(process, WinNT.TOKEN_QUERY, token)) return null
         try {
-            val info = TokenElevationInfo()
+            val info = WinNT.TOKEN_ELEVATION()
             val returned = IntByReference()
             val ok =
                 Advapi32.INSTANCE.GetTokenInformation(
                     token.value,
-                    TOKEN_ELEVATION,
+                    WinNT.TOKEN_INFORMATION_CLASS.TokenElevation,
                     info,
                     info.size(),
                     returned,
                 )
             if (!ok) return null
             info.read()
-            return info.tokenIsElevated != 0
+            return info.TokenIsElevated != 0
         } finally {
             Kernel32.INSTANCE.CloseHandle(token.value)
         }
@@ -1253,12 +1230,6 @@ private fun readElevation(pid: Int): Boolean? {
 
 private interface CaretUser32 : StdCallLibrary {
     @Suppress("ktlint:standard:function-naming")
-    fun GetGUIThreadInfo(
-        idThread: Int,
-        info: GuiThreadInfo,
-    ): Boolean
-
-    @Suppress("ktlint:standard:function-naming")
     fun ClientToScreen(
         hwnd: HWND,
         point: POINT,
@@ -1267,47 +1238,6 @@ private interface CaretUser32 : StdCallLibrary {
     companion object {
         val INSTANCE: CaretUser32 = Native.load("user32", CaretUser32::class.java)
     }
-}
-
-/** Public on the JVM: JNA reads these fields from another package. A file-private class makes that read throw Error. */
-internal class GuiThreadInfo : Structure() {
-    @JvmField var cbSize: Int = 0
-
-    @JvmField var flags: Int = 0
-
-    @JvmField var hwndActive: HWND? = null
-
-    @JvmField var hwndFocus: HWND? = null
-
-    @JvmField var hwndCapture: HWND? = null
-
-    @JvmField var hwndMenuOwner: HWND? = null
-
-    @JvmField var hwndMoveSize: HWND? = null
-
-    @JvmField var hwndCaret: HWND? = null
-
-    @JvmField var rcCaret: RECT = RECT()
-
-    override fun getFieldOrder(): List<String> =
-        listOf(
-            "cbSize",
-            "flags",
-            "hwndActive",
-            "hwndFocus",
-            "hwndCapture",
-            "hwndMenuOwner",
-            "hwndMoveSize",
-            "hwndCaret",
-            "rcCaret",
-        )
-}
-
-internal class TokenElevationInfo : Structure() {
-    @JvmField
-    var tokenIsElevated: Int = 0
-
-    override fun getFieldOrder(): List<String> = listOf("tokenIsElevated")
 }
 
 private fun clipboardHasImageOrFiles(): Boolean {

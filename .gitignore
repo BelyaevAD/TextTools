@@ -20,3 +20,5 @@ tmp/
 .scannerwork/
 sonar-project.properties
 dist/
+reports/
+research_notes/

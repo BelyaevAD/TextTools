@@ -111,6 +111,23 @@ class SecretStoreTest {
     }
 
     @Test
+    fun dpapiHandlesEmptyValueAndZeroByteBlob() {
+        if (!windowsHost()) return
+        val root = Files.createTempDirectory("texttools-p5-empty-dpapi-")
+        try {
+            val secrets = userSecrets(root, DpapiProtector)
+            secrets.put(SecretSlot.ProxyUrl, "")
+            assertSameSecret(secrets.get(SecretSlot.ProxyUrl), "")
+            Files.write(root.resolve("api-key.dpapi"), ByteArray(0))
+            assertFailsWith<SecretStoreException> {
+                secrets.get(SecretSlot.ApiKey)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun missingSlotIsNull() {
         val root = Files.createTempDirectory("texttools-p5-empty-")
         try {

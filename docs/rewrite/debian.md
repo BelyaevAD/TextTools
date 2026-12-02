@@ -1,1 +1,0 @@
-Full capture and paste need Windows in this build. On Linux the tray opens and RegisterHotKey is not called, so text is not injected into other windows. `desktopSession` still tells Wayland from X11. A live probe was not run on this Windows host.
