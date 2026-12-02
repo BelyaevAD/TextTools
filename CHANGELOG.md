@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.6 — 2026-12-02
+
+- OpenRouter pricing lookup for the Settings model table and cost calculation now use the same `"pricing"` object parser so model descriptions mentioning `"prompt"` do not distort token prices.
+- Action execution, refine delivery logging, and provider call telemetry now share one code path separated cleanly from tray startup (`Main.kt` split into `ActionFlow` and `UiSettings`).
+- Updated the Windows local-install release rules and verification procedure (`TextTools.exe` stopped cleanly before MSI upgrade).
+
+Downloads for this version are the Windows installer `TextTools-1.1.6.msi`. The Debian package and the macOS disk image were not rebuilt for this release: `./gradlew clean :app:packageDeb` and `sh packaging/macos/package-dmg.sh`.
+
 ## v1.1.5 — 2026-12-02
 
 - Hotkey validation in Settings now uses the exact same chord rules as Windows registration and rejects non-ASCII single-letter keys (such as `^!я`) before saving.

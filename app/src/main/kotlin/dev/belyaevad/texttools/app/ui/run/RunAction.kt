@@ -4,6 +4,7 @@ import dev.belyaevad.texttools.app.ui.history.ACTION_MARK
 import dev.belyaevad.texttools.app.ui.history.INSTRUCTION_MARK
 import dev.belyaevad.texttools.data.HistoryRecord
 import dev.belyaevad.texttools.data.TextToolsStore
+import dev.belyaevad.texttools.data.UsageEvent
 import dev.belyaevad.texttools.data.UsageRecord
 import dev.belyaevad.texttools.domain.Action
 import dev.belyaevad.texttools.domain.ActionRunner
@@ -224,19 +225,6 @@ class RunAction(
                 usage: Usage?,
             ) {
                 val at = now()
-                val row =
-                    HistoryRecord(
-                        atEpochMs = at,
-                        actionName = action.name,
-                        model = model,
-                        promptTokens = usage?.promptTokens,
-                        completionTokens = usage?.completionTokens,
-                        cost = requestCost(store.prices()?.body, model, current.baseUrl, usage),
-                        source = selection,
-                        result = text,
-                    )
-                store.saveHistory((listOf(row) + store.history()).take(HISTORY_LIMIT))
-                writeLast(text)
                 val note =
                     buildString {
                         append(ACTION_MARK)
@@ -248,17 +236,30 @@ class RunAction(
                         append(" characters, model ")
                         append(model)
                     }
-                appendLog(at, note)
-                appendLog(at, "ok, response ${text.length} characters")
-                if (usage != null) {
-                    val spent =
-                        "spend: prompt ${usage.promptTokens}, completion ${usage.completionTokens} tokens, model $model"
-                    appendLog(at, spent)
-                    store.appendUsage(
-                        UsageRecord(at, action.name, model, usage.promptTokens, usage.completionTokens),
-                    )
-                }
-                appendLog(at, "action finished")
+                val logLines =
+                    buildList {
+                        add(note)
+                        add("ok, response ${text.length} characters")
+                        if (usage != null) {
+                            add("spend: prompt ${usage.promptTokens}, completion ${usage.completionTokens} tokens, model $model")
+                        }
+                        add("action finished")
+                    }
+                recordRunResult(
+                    store = store,
+                    dataDir = dataDir,
+                    entry =
+                        RecordedRun(
+                            atEpochMs = at,
+                            actionName = action.name,
+                            model = model,
+                            baseUrl = current.baseUrl,
+                            source = selection,
+                            result = text,
+                            usage = usage,
+                            logLines = logLines,
+                        ),
+                )
             }
 
             when (outcome) {
@@ -284,40 +285,17 @@ class RunAction(
     private fun measureCall(
         call: suspend (String, List<ChatMessage>) -> Pair<String, Usage?>,
     ): suspend (String, List<ChatMessage>) -> Pair<String, Usage?> =
-        { model, messages ->
-            pricedModel = model
-            val started = monotonic()
-            val at = now()
-            var output = 0
-            var usage: Usage? = null
-            var outcome = "failure"
-            try {
-                val answer = call(model, messages)
-                output = answer.first.trim().length
-                usage = answer.second
-                reported = answer.second
-                outcome = if (output == 0) "failure" else "success"
-                answer
-            } catch (cancelled: CancellationException) {
-                outcome = "cancelled"
-                throw cancelled
-            } finally {
-                onRequest(
-                    RequestMetric(
-                        atEpochMs = at,
-                        kind = "action",
-                        model = model,
-                        outcome = outcome,
-                        inputChars = measuredInput,
-                        extraChars = measuredExtra,
-                        outputChars = output,
-                        durationMs = ((monotonic() - started) / 1_000_000).coerceAtLeast(0),
-                        promptTokens = usage?.promptTokens,
-                        completionTokens = usage?.completionTokens,
-                    ),
-                )
-            }
-        }
+        measureProviderCall(
+            kind = "action",
+            inputChars = { measuredInput },
+            extraChars = { measuredExtra },
+            clock = ::now,
+            monotonic = monotonic,
+            onStart = { pricedModel = it },
+            onUsage = { reported = it },
+            onRequest = onRequest,
+            complete = call,
+        )
 
     /** One line in the run log. Profiling uses this for the lookup. */
     fun note(line: String) {
@@ -381,32 +359,137 @@ class RunAction(
 
     private fun now(): Long = hooks.clock()
 
-    private fun writeLast(text: String) {
-        try {
-            Files.createDirectories(dataDir)
-            Files.writeString(dataDir.resolve(LAST_FILE), text, StandardCharsets.UTF_8)
-        } catch (_: IOException) {
-            return
-        }
-    }
-
     private fun appendLog(
         at: Long,
         line: String,
     ) {
+        appendLogLine(dataDir, at, line)
+    }
+}
+
+internal fun RequestMetric.toStored(): UsageEvent =
+    UsageEvent(atEpochMs, kind, model, outcome, inputChars, extraChars, outputChars, durationMs, promptTokens, completionTokens)
+
+/** Writes the latest delivered text to [LAST_FILE], ignoring [IOException] so disk errors never break runs. */
+internal fun writeLastFile(
+    dataDir: Path,
+    text: String,
+) {
+    try {
+        Files.createDirectories(dataDir)
+        Files.writeString(dataDir.resolve(LAST_FILE), text, StandardCharsets.UTF_8)
+    } catch (_: IOException) {
+        return
+    }
+}
+
+/** Appends one timestamped line to [LOG_FILE], ignoring [IOException] so logging never breaks runs or hotkeys. */
+internal fun appendLogLine(
+    dataDir: Path,
+    at: Long,
+    line: String,
+) {
+    try {
+        Files.createDirectories(dataDir)
+        val stamp = logTime.format(Instant.ofEpochMilli(at))
+        Files.writeString(
+            dataDir.resolve(LOG_FILE),
+            "$stamp  $line\n",
+            StandardCharsets.UTF_8,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.APPEND,
+        )
+    } catch (_: IOException) {
+        return
+    }
+}
+
+/** Wraps a provider call to record monotonic duration, character counts, tokens, and outcome. */
+@Suppress("LongParameterList")
+internal fun measureProviderCall(
+    kind: String,
+    inputChars: () -> Int,
+    extraChars: () -> Int = { 0 },
+    clock: () -> Long = { System.currentTimeMillis() },
+    monotonic: () -> Long = { System.nanoTime() },
+    onStart: (String) -> Unit = {},
+    onUsage: (Usage?) -> Unit = {},
+    onRequest: (RequestMetric) -> Unit,
+    complete: suspend (String, List<ChatMessage>) -> Pair<String, Usage?>,
+): suspend (String, List<ChatMessage>) -> Pair<String, Usage?> =
+    { model, messages ->
+        onStart(model)
+        val started = monotonic()
+        val at = clock()
+        var output = 0
+        var usage: Usage? = null
+        var outcome = "failure"
         try {
-            Files.createDirectories(dataDir)
-            val stamp = logTime.format(Instant.ofEpochMilli(at))
-            Files.writeString(
-                dataDir.resolve(LOG_FILE),
-                "$stamp  $line\n",
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.APPEND,
+            val answer = complete(model, messages)
+            output = answer.first.trim().length
+            usage = answer.second
+            onUsage(usage)
+            outcome = if (output == 0) "failure" else "success"
+            answer
+        } catch (cancelled: CancellationException) {
+            outcome = "cancelled"
+            throw cancelled
+        } finally {
+            onRequest(
+                RequestMetric(
+                    atEpochMs = at,
+                    kind = kind,
+                    model = model,
+                    outcome = outcome,
+                    inputChars = inputChars(),
+                    extraChars = extraChars(),
+                    outputChars = output,
+                    durationMs = ((monotonic() - started) / 1_000_000).coerceAtLeast(0),
+                    promptTokens = usage?.promptTokens,
+                    completionTokens = usage?.completionTokens,
+                ),
             )
-        } catch (_: IOException) {
-            return
         }
+    }
+
+/** Data persisted after a completed action or refine delivery. */
+internal data class RecordedRun(
+    val atEpochMs: Long,
+    val actionName: String,
+    val model: String,
+    val baseUrl: String,
+    val source: String,
+    val result: String,
+    val usage: Usage?,
+    val logLines: List<String>,
+)
+
+/** Stores history, optional token usage, [LAST_FILE], and [LOG_FILE] lines for one completed run. */
+internal fun recordRunResult(
+    store: TextToolsStore,
+    dataDir: Path,
+    entry: RecordedRun,
+) {
+    val row =
+        HistoryRecord(
+            atEpochMs = entry.atEpochMs,
+            actionName = entry.actionName,
+            model = entry.model,
+            promptTokens = entry.usage?.promptTokens,
+            completionTokens = entry.usage?.completionTokens,
+            cost = requestCost(store.prices()?.body, entry.model, entry.baseUrl, entry.usage),
+            source = entry.source,
+            result = entry.result,
+        )
+    store.saveHistory((listOf(row) + store.history()).take(HISTORY_LIMIT))
+    entry.usage?.let { usage ->
+        store.appendUsage(
+            UsageRecord(entry.atEpochMs, entry.actionName, entry.model, usage.promptTokens, usage.completionTokens),
+        )
+    }
+    writeLastFile(dataDir, entry.result)
+    for (line in entry.logLines) {
+        appendLogLine(dataDir, entry.atEpochMs, line)
     }
 }
 
@@ -454,13 +537,86 @@ private fun pricesAfter(
 ): CatalogEntry? {
     val next = body.indexOf("\"id\"", at + 4).let { if (it < 0) body.length else it }
     val slice = body.substring(at, next)
-    val pricingAt = slice.indexOf("\"pricing\"")
-    if (pricingAt < 0) return null
-    val endBrace = slice.indexOf('}', pricingAt)
-    val pricing = if (endBrace < 0) slice.substring(pricingAt) else slice.substring(pricingAt, endBrace)
+    val pricing = pricingSlice(slice) ?: return null
     val prompt = numberAfter(pricing, "prompt") ?: return null
     val completion = numberAfter(pricing, "completion") ?: return null
     return CatalogEntry(slug, prompt, completion, null)
+}
+
+private fun pricingSlice(slice: String): String? {
+    val pricingAt = slice.indexOf("\"pricing\"")
+    if (pricingAt < 0) return null
+    val endBrace = slice.indexOf('}', pricingAt)
+    return if (endBrace < 0) slice.substring(pricingAt) else slice.substring(pricingAt, endBrace)
+}
+
+internal fun catalogEntries(body: String?): List<CatalogEntry> {
+    if (body.isNullOrBlank()) return emptyList()
+    var from = 0
+    val marks =
+        buildList {
+            while (from < body.length) {
+                val at = body.indexOf("\"id\"", from)
+                if (at < 0) break
+                val id = jsonStringFieldAt(body, at + 4)
+                if (!id.isNullOrEmpty()) add(id to at)
+                from = at + 4
+            }
+        }
+    return marks.mapIndexed { index, (id, at) ->
+        val end = marks.getOrNull(index + 1)?.second ?: body.length
+        val slice = body.substring(at, end)
+        val pricing = pricingSlice(slice)
+        CatalogEntry(
+            id = id,
+            promptPerToken = pricing?.let { numberAfter(it, "prompt") },
+            completionPerToken = pricing?.let { numberAfter(it, "completion") },
+            contextLength = numberAfter(slice, "context_length")?.toInt(),
+        )
+    }
+}
+
+private fun skipJsonSpace(
+    body: String,
+    from: Int,
+): Int {
+    var index = from
+    while (index < body.length && body[index].isWhitespace()) index++
+    return index
+}
+
+private fun jsonUnescape(next: Char): Char =
+    when (next) {
+        'n' -> '\n'
+        'r' -> '\r'
+        't' -> '\t'
+        '"' -> '"'
+        '\\' -> '\\'
+        else -> next
+    }
+
+private fun jsonStringFieldAt(
+    body: String,
+    from: Int,
+): String? {
+    var index = skipJsonSpace(body, from)
+    if (index >= body.length || body[index] != ':') return null
+    index = skipJsonSpace(body, index + 1)
+    if (index >= body.length || body[index] != '"') return null
+    index++
+    val out = StringBuilder()
+    while (index < body.length) {
+        val char = body[index]
+        if (char == '\\' && index + 1 < body.length) {
+            out.append(jsonUnescape(body[index + 1]))
+            index += 2
+            continue
+        }
+        if (char == '"') return out.toString()
+        out.append(char)
+        index++
+    }
+    return null
 }
 
 private fun isIdKey(

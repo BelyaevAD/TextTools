@@ -12,12 +12,14 @@ alwaysApply: false
 
 # TextTools release
 
-- Start every release with a clean rebuild of each package, even when `dist/` already has files: `./gradlew clean :app:packageMsi` on Windows, `./gradlew clean :app:packageDeb` from a fresh tree in Ubuntu, and the Mac script for the DMG. Publish only the files that rebuild produced.
-- After rebuilding `dist/TextTools-X.Y.Z.msi` on Windows, install it locally over the current version (`msiexec /i dist\TextTools-X.Y.Z.msi /passive`) and confirm the new version starts so the user can test it immediately.
-- The version is three numbers, `1.1.123`. The changelog heading, `packageVersion`, installer name, and tag match. Each user-visible change gets a new heading and the last number increases by one. Do not open a `v1.2` style heading to hold a batch. Published tags `v1.0` and `v1.1` stay.
+- Start every release with a clean rebuild and full verification, even when `dist/` already has files: `gradlew.bat clean check :app:packageMsi` on Windows (Gradle 9.7.1, 0 `LGHT0311`/`LGHT0100`, `packaging/windows/check-msi.ps1` passing), `./gradlew clean check :app:packageDeb` from a fresh tree in Ubuntu, and `sh packaging/macos/package-dmg.sh` on macOS. Publish only the files that rebuild produced.
+- Before local Windows install (`msiexec /i dist\TextTools-X.Y.Z.msi /passive /norestart`), stop any running `TextTools.exe` (`Stop-Process -Name TextTools -Force` if present) so Windows Installer does not hit locked files. After install, verify 0 orphan JARs against `TextTools.cfg` in the install `app/` directory, launch `TextTools.exe` (via `explorer.exe` when launched from a non-interactive agent shell so Job Object teardown does not kill it), and confirm `hotkey active` in `%APPDATA%\TextTools\TextTools.log`.
+- The version is three numbers, `1.1.123`. The changelog heading, `packageVersion`, `APP_VERSION`, installer name, and tag match. Each user-visible change gets a new heading and the last number increases by one. Do not open a `v1.2` style heading to hold a batch. Published tags `v1.0` and `v1.1` stay.
 - `CHANGELOG.md` states the version, the date, and what changed for the person using the app. Do not copy old AutoHotkey entries onto `main`.
-- Release notes and the README link only to those built files. Say the DMG is built on a Mac when it was not built here. No secrets.
+- Release notes and the README link only to those built files. Say when the DEB or DMG was not rebuilt here. No secrets.
 - Do not capture the screen here. The screenshot skill does that, then blurs the outer 5 pixels. Do not reuse AutoHotkey shots from `gh-pages`.
-- Update `gh-pages` (`index.html` and `en/` together) in its own commit, not in `main`. The Russian page uses `assets/screenshots/ru/`. The English page uses `assets/screenshots/en/`. Same file names. A new window a person uses is on the README and on both pages in that release.
-- Tag the commit that contains the changelog and the README with `git tag -a vX.Y.Z`, then push. Do not rewrite `main`.
+- Update `gh-pages` (`index.html` and `en/index.html` together) in its own commit, not in `main`. The Russian page uses `assets/screenshots/ru/`. The English page uses `assets/screenshots/en/`. Same file names. A new window a person uses is on the README and on both pages in that release.
+- Tag the commit that contains the changelog and the README with `git tag -a vX.Y.Z`, then push `main` and the tag. Do not rewrite `main`.
+- Verify CI (`check` green on Windows, Linux, and macOS), the GitHub Release + uploaded MSI (`HEAD` returns `200`), and live `gh-pages` (`index.html` and `en/index.html` updated together).
+- Update `docs/features-index.yaml` in the same release change per `.cursor/rules/texttools-architecture-cards.mdc`, compacting journal lines when compaction thresholds are met.
 - A change to `packaging/windows/main.wxs` keeps `Language="!(loc.ProductLanguage)"` and the `l10n-*.wxl` cultures (`en-us`, `de-de`, `ja-jp`, `zh-cn`, `ru-ru`). The MSI task copies `main.wxs` and the `l10n-*.wxl` files into the jpackage resource directory.
