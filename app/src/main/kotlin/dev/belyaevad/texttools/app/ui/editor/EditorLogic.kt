@@ -4,7 +4,6 @@ import dev.belyaevad.texttools.domain.Action
 import dev.belyaevad.texttools.domain.AppProfile
 import dev.belyaevad.texttools.domain.Factory
 import dev.belyaevad.texttools.domain.KeyConflict
-import dev.belyaevad.texttools.domain.OutputLanguage
 import dev.belyaevad.texttools.domain.QuickRefine
 import dev.belyaevad.texttools.domain.duplicateFactory
 import dev.belyaevad.texttools.domain.yieldMenuKey
@@ -82,18 +81,18 @@ internal fun commitAction(
     oldKey: String?,
     mode: KeyConflict?,
 ): List<Action>? {
+    val swapWithoutKey = mode == KeyConflict.Swap && oldKey.isNullOrBlank()
     val base =
-        if (occupant < 0) {
-            actions
-        } else {
-            val choice = mode ?: return null
-            val swapWithoutKey = choice == KeyConflict.Swap && oldKey.isNullOrBlank()
-            if (choice == KeyConflict.Cancel || swapWithoutKey) return null
-            yieldMenuKey(actions, occupant, oldKey, choice) ?: return null
+        when {
+            occupant < 0 -> actions
+            mode == null || mode == KeyConflict.Cancel || swapWithoutKey -> null
+            else -> yieldMenuKey(actions, occupant, oldKey, mode)
         }
-    val next = base.toMutableList()
-    if (index in next.indices) next[index] = edited else next.add(edited)
-    return next
+    return base?.let { current ->
+        current.toMutableList().apply {
+            if (index in indices) this[index] = edited else add(edited)
+        }
+    }
 }
 
 /** An empty name or instruction does not save. */
@@ -125,102 +124,3 @@ internal fun savedApp(
         hint.trim(),
     )
 }
-
-internal fun prefixForEdit(prefix: String): String = prefix.replace("\r\n", "\n").replace("\n", "\\n")
-
-internal fun prefixFromEdit(field: String): String = field.replace("\\n", "\n")
-
-internal fun languageOptions(
-    action: Action,
-    languages: List<OutputLanguage>,
-    autoLabel: String,
-    missingSuffix: String,
-): List<Labeled> =
-    buildList {
-        add(Labeled("auto", autoLabel))
-        languages.filter { it.enabled && it.code.isNotBlank() }.forEach { language ->
-            if (none { it.id.equals(language.code, ignoreCase = true) }) {
-                add(Labeled(language.code, language.name))
-            }
-        }
-        val code = action.lang.trim()
-        val known = any { it.id.equals(code, ignoreCase = true) }
-        val custom = code.isNotEmpty() && !code.equals("auto", ignoreCase = true) && !known
-        if (custom) {
-            val label = languages.firstOrNull { it.code.equals(code, ignoreCase = true) }?.name ?: code
-            add(Labeled(code, "$label $missingSuffix"))
-        }
-    }
-
-internal fun selectedLanguageIndex(
-    action: Action,
-    options: List<Labeled>,
-): Int {
-    val current = action.lang.trim().ifEmpty { "auto" }
-    val found = options.indexOfFirst { it.id.equals(current, ignoreCase = true) }
-    return if (found < 0) 0 else found
-}
-
-internal fun modelChoices(
-    action: Action,
-    models: List<String>,
-    defaultModel: String,
-): List<String> {
-    val fallback = defaultModel.trim()
-    val extras =
-        models
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.equals(fallback, ignoreCase = true) }
-            .distinctBy { it.lowercase() }
-    val current =
-        action.model?.trim()?.takeIf { it.isNotEmpty() && !it.equals(fallback, ignoreCase = true) }
-            ?: return extras
-    return if (extras.none { it.equals(current, ignoreCase = true) }) extras + current else extras
-}
-
-internal fun selectedModelIndex(
-    action: Action,
-    extras: List<String>,
-    defaultModel: String,
-): Int {
-    val current = action.model?.trim().orEmpty()
-    if (current.isEmpty() || current.equals(defaultModel.trim(), ignoreCase = true)) return 0
-    val found = extras.indexOfFirst { it.equals(current, ignoreCase = true) }
-    return if (found < 0) 0 else found + 1
-}
-
-internal fun selectedKeyIndex(action: Action): Int {
-    val key = normalizedKey(action.menuKey) ?: return 0
-    val found = Factory.menuKeys.indexOfFirst { it.equals(key, ignoreCase = true) }
-    return if (found < 0) 0 else found + 1
-}
-
-internal fun keyAt(index: Int): String? = if (index <= 0) null else Factory.menuKeys.getOrNull(index - 1)
-
-internal fun actionListName(action: Action): String {
-    val icon = action.icon.trim()
-    return if (icon.isEmpty()) action.name else "$icon ${action.name}"
-}
-
-internal fun languageListLabel(
-    code: String,
-    languages: List<OutputLanguage>,
-    autoLabel: String,
-): String {
-    if (code.isBlank() || code.equals("auto", ignoreCase = true)) return autoLabel
-    return languages.firstOrNull { it.code.equals(code, ignoreCase = true) }?.name ?: code
-}
-
-internal fun modelListLabel(
-    model: String?,
-    defaultLabel: String,
-): String = model?.trim()?.ifEmpty { null } ?: defaultLabel
-
-internal fun keyListLabel(key: String?): String = normalizedKey(key)?.uppercase() ?: EMPTY_MARK
-
-internal fun titleCell(title: String): String = title.trim().ifEmpty { EMPTY_MARK }
-
-internal fun hintCell(
-    hint: String,
-    emptyLabel: String,
-): String = hint.trim().ifEmpty { emptyLabel }

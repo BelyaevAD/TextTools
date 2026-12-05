@@ -85,25 +85,32 @@ class ClipboardProtocol internal constructor(
         io.forgetSource()
         val nonText = io.hasImageOrFiles()
         val saved = io.readText()
-        if (saved == null) {
-            pendingBusy = true
-            return ""
+        return when {
+            saved == null -> {
+                pendingBusy = true
+                ""
+            }
+
+            saved.isEmpty() && nonText -> {
+                warnNonTextOnce()
+                ""
+            }
+
+            !io.writeText("") -> {
+                io.writeText(saved)
+                pendingBusy = true
+                ""
+            }
+
+            else -> {
+                io.sendCopy()
+                val text = waitForCopy(waitMillis)
+                // shortcut: only plain text is restored, upgrade when users report lost formatting
+                io.writeText(saved)
+                if (text.isEmpty()) io.forgetSource()
+                text
+            }
         }
-        if (saved.isEmpty() && nonText) {
-            warnNonTextOnce()
-            return ""
-        }
-        if (!io.writeText("")) {
-            io.writeText(saved)
-            pendingBusy = true
-            return ""
-        }
-        io.sendCopy()
-        val text = waitForCopy(waitMillis)
-        // shortcut: only plain text is restored, upgrade when users report lost formatting
-        io.writeText(saved)
-        if (text.isEmpty()) io.forgetSource()
-        return text
     }
 
     /** True once after a capture was refused because another program held the clipboard. */
@@ -137,19 +144,24 @@ class ClipboardProtocol internal constructor(
     ): PasteAttempt {
         if (captured && !io.hasCapturedSource()) return PasteAttempt.ShowInWindow
         if (!captured) io.forgetSource()
-        try {
-            val saved = io.readText() ?: return PasteAttempt.ShowInWindow
-            if (io.elevatedForeign()) return PasteAttempt.ShowInWindow
-            if (!io.activateSource()) return PasteAttempt.ShowInWindow
-            if (!io.canAcceptText()) return PasteAttempt.ShowInWindow
-            if (!io.writeText(text)) {
-                io.writeText(saved) // AWT keeps answering reads from the text it failed to write
-                return PasteAttempt.ShowInWindow
-            }
-            io.sendPaste()
-            return PasteAttempt.Sent
+        return try {
+            tryPaste(text)
         } finally {
             io.forgetSource()
+        }
+    }
+
+    private fun tryPaste(text: String): PasteAttempt {
+        val saved = io.readText()
+        val ready = saved != null && !io.elevatedForeign() && io.activateSource() && io.canAcceptText()
+        return if (!ready) {
+            PasteAttempt.ShowInWindow
+        } else if (!io.writeText(text)) {
+            io.writeText(saved) // AWT keeps answering reads from the text it failed to write
+            PasteAttempt.ShowInWindow
+        } else {
+            io.sendPaste()
+            PasteAttempt.Sent
         }
     }
 
@@ -162,15 +174,28 @@ class ClipboardProtocol internal constructor(
     private fun waitForCopy(waitMillis: Long): String {
         val limit = waitMillis.coerceAtLeast(0)
         val deadline = wait.nowMillis() + limit
-        while (true) {
+        var result = ""
+        var done = false
+        while (!done) {
             val current = io.readText()
-            if (!current.isNullOrEmpty()) return current
             val now = wait.nowMillis()
-            if (now >= deadline) return ""
             val slice = minOf(CLIP_POLL_MILLIS, deadline - now)
-            if (slice <= 0L) return ""
-            wait.sleepMillis(slice)
+            when {
+                !current.isNullOrEmpty() -> {
+                    result = current
+                    done = true
+                }
+
+                now >= deadline || slice <= 0L -> {
+                    done = true
+                }
+
+                else -> {
+                    wait.sleepMillis(slice)
+                }
+            }
         }
+        return result
     }
 }
 
@@ -192,8 +217,10 @@ private object SystemWaitClock : WaitClock {
 }
 
 private fun secondsToMillis(waitSeconds: Double): Long {
-    if (waitSeconds <= 0.0) return 0L
     val millis = waitSeconds * 1000.0
-    if (millis >= Long.MAX_VALUE) return Long.MAX_VALUE
-    return millis.toLong()
+    return when {
+        waitSeconds <= 0.0 -> 0L
+        millis >= Long.MAX_VALUE -> Long.MAX_VALUE
+        else -> millis.toLong()
+    }
 }

@@ -83,7 +83,12 @@ class LegacyImportTest {
             assertEquals("Old", history[1].actionName)
             assertEquals(null, history[1].promptTokens)
             assertEquals(null, history[1].cost)
-            val at = LocalDateTime.of(2026, 1, 2, 3, 4).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val at =
+                LocalDateTime
+                    .of(2026, 1, 2, 3, 4)
+                    .atZone(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
             assertEquals(at, history[0].atEpochMs)
             val usage = store.usage().single()
             assertEquals("label", usage.label)
@@ -231,7 +236,11 @@ private const val FIXTURE_KEY: String = "tt-db7-key-9f3c2a7b"
 private const val FIXTURE_PROXY: String = "socks5h://tt-db7-proxy-9f3c2a7b.invalid:9"
 private const val ACTION_NAME: String = "A\"B\\C\tDE"
 
-private fun writeRich(root: File, apiKey: String, proxy: String) {
+private fun writeRich(
+    root: File,
+    apiKey: String,
+    proxy: String,
+) {
     File(root, "actions.ini").writeText(
         """
         [action1]
@@ -323,13 +332,19 @@ private fun dbBlob(file: File): ByteArray {
     return out.toByteArray()
 }
 
-private fun settingValue(driver: JdbcSqliteDriver, key: String): String? =
+private fun settingValue(
+    driver: JdbcSqliteDriver,
+    key: String,
+): String? =
     driver.getConnection().prepareStatement("SELECT value FROM setting WHERE key = ?").use { statement ->
         statement.setString(1, key)
         statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
     }
 
-private fun rowCount(driver: JdbcSqliteDriver, table: String): Int =
+private fun rowCount(
+    driver: JdbcSqliteDriver,
+    table: String,
+): Int =
     driver.getConnection().createStatement().use { statement ->
         statement.executeQuery("SELECT COUNT(*) FROM $table").use { rows ->
             rows.next()

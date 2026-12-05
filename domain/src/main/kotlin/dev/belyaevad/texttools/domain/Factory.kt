@@ -322,19 +322,23 @@ object Factory {
         listOf(
             QuickRefine(
                 "Shorter",
-                "Make it noticeably shorter. Drop filler and repetition, but keep every requirement, condition, number, name and open question.",
+                "Make it noticeably shorter. Drop filler and repetition, " +
+                    "but keep every requirement, condition, number, name and open question.",
             ),
             QuickRefine(
                 "More detail",
-                "Expand it: spell out the steps, conditions and consequences the reader needs. Add no facts that are absent from the source material - if something is unknown, say so explicitly.",
+                "Expand it: spell out the steps, conditions and consequences the reader needs. " +
+                    "Add no facts that are absent from the source material - if something is unknown, say so explicitly.",
             ),
             QuickRefine(
                 "More precise",
-                "Make the wording more precise: replace vague words with exact terms, name the actor and the condition in every statement, remove ambiguity. Do not add new facts.",
+                "Make the wording more precise: replace vague words with exact terms, " +
+                    "name the actor and the condition in every statement, remove ambiguity. Do not add new facts.",
             ),
             QuickRefine(
                 "Simpler",
-                "Simplify the language for a reader outside the team: shorter sentences, no jargon where a plain word works. Keep all facts, numbers and technical terms that carry meaning.",
+                "Simplify the language for a reader outside the team: shorter sentences, " +
+                    "no jargon where a plain word works. Keep all facts, numbers and technical terms that carry meaning.",
             ),
             QuickRefine(
                 "More formal",
@@ -346,7 +350,8 @@ object Factory {
             ),
             QuickRefine(
                 "Another version",
-                "Produce a different version of the same result: another structure and other wording, same facts and same task. Do not repeat the previous phrasing.",
+                "Produce a different version of the same result: another structure and other wording, " +
+                    "same facts and same task. Do not repeat the previous phrasing.",
             ),
         )
 
@@ -392,28 +397,32 @@ object Factory {
                 "Confluence",
                 "Confluence (в браузере)",
                 "Страницы вики: спецификации, регламенты, протоколы встреч.",
-                "The text comes from a Confluence page: preserve headings, lists and table structure so the result can be pasted back as a document fragment.",
+                "The text comes from a Confluence page: preserve headings, lists and table structure " +
+                    "so the result can be pasted back as a document fragment.",
             ),
             AppProfile(
                 CHROME_EXE,
                 "Битрикс24",
                 "Битрикс24 (в браузере)",
                 "Портал Битрикс24: задачи, CRM, комментарии, бизнес-процессы.",
-                "The text comes from Bitrix24: keep entity names, field labels and workflow status names exactly as written, they are part of the system's configuration.",
+                "The text comes from Bitrix24: keep entity names, field labels and workflow status names " +
+                    "exactly as written, they are part of the system's configuration.",
             ),
             AppProfile(
                 CHROME_EXE,
                 "",
                 "Google Chrome",
                 "Браузер: веб-страницы, документация, почта, внутренние порталы.",
-                "The text was selected on a web page and may contain stray interface labels or navigation fragments; ignore them and work only with the meaningful content.",
+                "The text was selected on a web page and may contain stray interface labels or navigation fragments; " +
+                    "ignore them and work only with the meaningful content.",
             ),
             AppProfile(
                 "Cursor.exe",
                 "",
                 "Cursor",
                 "Редактор кода: исходники проекта, конфиги, Markdown-документация.",
-                "The text comes from a code editor: treat it as source code or a technical file, never translate identifiers, and keep formatting and indentation byte-for-byte.",
+                "The text comes from a code editor: treat it as source code or a technical file, " +
+                    "never translate identifiers, and keep formatting and indentation byte-for-byte.",
             ),
             AppProfile(
                 "idea64.exe",
@@ -441,35 +450,40 @@ object Factory {
                 "",
                 "Outlook",
                 "Рабочая почта: письма коллегам, бизнесу, вендорам.",
-                "The text is business email: keep the formal register, and leave greetings, sign-offs and addressee names in place unless asked otherwise.",
+                "The text is business email: keep the formal register, " +
+                    "and leave greetings, sign-offs and addressee names in place unless asked otherwise.",
             ),
             AppProfile(
                 "Telegram.exe",
                 "",
                 "Telegram",
                 "Рабочие и личные чаты, обсуждения задач.",
-                "The text comes from a work chat: keep it short and direct in an informal but professional register, without letter-style greetings.",
+                "The text comes from a work chat: keep it short and direct " +
+                    "in an informal but professional register, without letter-style greetings.",
             ),
             AppProfile(
                 "claude.exe",
                 "",
                 "Claude (десктоп)",
                 "Диалог с ИИ-ассистентом: запросы и его ответы.",
-                "The text comes from a chat with an AI assistant and may already be model output; do not add meta-commentary about the conversation itself.",
+                "The text comes from a chat with an AI assistant and may already be model output; " +
+                    "do not add meta-commentary about the conversation itself.",
             ),
             AppProfile(
                 "WINWORD.EXE",
                 "",
                 "Microsoft Word",
                 "Документы: регламенты, спецификации, договоры.",
-                "The text comes from a Word document: preserve paragraph structure, lists and numbering so the result can replace the fragment in place.",
+                "The text comes from a Word document: preserve paragraph structure, lists and numbering " +
+                    "so the result can replace the fragment in place.",
             ),
             AppProfile(
                 "EXCEL.EXE",
                 "",
                 "Microsoft Excel",
                 "Таблицы: реестры, выгрузки, расчёты.",
-                "The text comes from spreadsheet cells separated by tabs: keep the column structure and never alter numbers, dates or codes.",
+                "The text comes from spreadsheet cells separated by tabs: " +
+                    "keep the column structure and never alter numbers, dates or codes.",
             ),
             AppProfile(
                 "datagrip64.exe",
@@ -497,28 +511,32 @@ object Factory {
                 "",
                 "Postman",
                 "API-клиент: запросы, заголовки, JSON-ответы.",
-                "The text comes from an API client: it is JSON, headers or endpoint definitions, so keep the structure syntactically valid and field names untouched.",
+                "The text comes from an API client: it is JSON, headers or endpoint definitions, " +
+                    "so keep the structure syntactically valid and field names untouched.",
             ),
             AppProfile(
                 "Insomnia.exe",
                 "",
                 "Insomnia",
                 "API-клиент: запросы и ответы.",
-                "The text comes from an API client: it is JSON, headers or endpoint definitions, so keep the structure syntactically valid and field names untouched.",
+                "The text comes from an API client: it is JSON, headers or endpoint definitions, " +
+                    "so keep the structure syntactically valid and field names untouched.",
             ),
             AppProfile(
                 "WindowsTerminal.exe",
                 "",
                 "Windows Terminal",
                 "Консоль: команды, вывод, логи.",
-                "The text comes from a terminal: it is commands, log lines or program output, so keep commands, paths and log lines byte-for-byte.",
+                "The text comes from a terminal: it is commands, log lines or program output, " +
+                    "so keep commands, paths and log lines byte-for-byte.",
             ),
             AppProfile(
                 "putty.exe",
                 "",
                 "PuTTY",
                 "SSH-сессия: вывод команд на серверах.",
-                "The text comes from a terminal: it is commands, log lines or program output, so keep commands, paths and log lines byte-for-byte.",
+                "The text comes from a terminal: it is commands, log lines or program output, " +
+                    "so keep commands, paths and log lines byte-for-byte.",
             ),
             AppProfile(
                 "notepad.exe",
@@ -539,7 +557,8 @@ object Factory {
                 "",
                 "draw.io",
                 "Редактор схем: подписи узлов и связей.",
-                "The text comes from a diagram editor: these are short node and edge labels, so keep them terse and do not turn them into sentences.",
+                "The text comes from a diagram editor: these are short node and edge labels, " +
+                    "so keep them terse and do not turn them into sentences.",
             ),
         )
 

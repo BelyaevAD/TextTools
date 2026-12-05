@@ -159,7 +159,7 @@ class SettingsForm(
 
     /** Ticks recommended ids in place and appends any the list did not have. */
     internal fun applyRecommended(picks: List<RecommendedModel>): List<String> {
-        adoptAddress()
+        adoptStoredAddress(this, storedModels)
         var next = models
         val missing =
             buildList {
@@ -173,44 +173,22 @@ class SettingsForm(
         return missing
     }
 
-    private fun withRecommendation(
-        current: List<KnownModel>,
-        pick: RecommendedModel,
-    ): Pair<List<KnownModel>, String?> {
-        if (pick.id.isEmpty()) return current to null
-        val index = current.indexOfFirst { it.id == pick.id }
-        if (index < 0) return (current + KnownModel(pick.id, selected = true)) to pick.id
-        if (current[index].selected) return current to null
-        val ticked = current.mapIndexed { i, row -> if (i == index) row.copy(selected = true) else row }
-        return ticked to null
-    }
-
     /** Ticks retargeted ids in place and appends any the list did not have. */
     fun tickModels(ids: List<String>) {
-        adoptAddress()
+        adoptStoredAddress(this, storedModels)
         var next = models
         for (raw in ids) {
             val id = raw.trim()
             if (id.isEmpty()) continue
             val index = next.indexOfFirst { it.id == id }
-            if (index >= 0) {
-                if (!next[index].selected) {
-                    next = next.mapIndexed { i, row -> if (i == index) row.copy(selected = true) else row }
+            next =
+                when {
+                    index < 0 -> next + KnownModel(id, selected = true)
+                    !next[index].selected -> next.mapIndexed { i, row -> if (i == index) row.copy(selected = true) else row }
+                    else -> next
                 }
-            } else {
-                next = next + KnownModel(id, selected = true)
-            }
         }
         models = next
-    }
-
-    /** Recommended and retargeted ids belong to the address in the field, not to the loaded list. */
-    private fun adoptAddress() {
-        val url = baseUrl.trim()
-        if (modelsUrl == url) return
-        models = storedModels(url)
-        modelsUrl = url
-        selectedModel = null
     }
 
     fun setLanguageEnabled(
@@ -228,65 +206,98 @@ class SettingsForm(
         prompt: String,
     ): Boolean {
         val trimmed = code.trim()
-        if (trimmed.isEmpty()) return false
-        if (languages.any { it.code.equals(trimmed, ignoreCase = true) }) return false
-        val label = name.trim().ifEmpty { trimmed }
-        val promptName = prompt.trim().ifEmpty { label }
-        languages = languages + OutputLanguage(trimmed, label, promptName, enabled = true)
-        return true
+        val valid = trimmed.isNotEmpty() && languages.none { it.code.equals(trimmed, ignoreCase = true) }
+        if (valid) {
+            val label = name.trim().ifEmpty { trimmed }
+            val promptName = prompt.trim().ifEmpty { label }
+            languages = languages + OutputLanguage(trimmed, label, promptName, enabled = true)
+        }
+        return valid
     }
 
     internal fun deleteLanguage(): DeleteLanguage {
-        val index = selectedLanguage ?: return DeleteLanguage.NoSelection
-        if (index !in languages.indices) return DeleteLanguage.NoSelection
-        if (languages.size <= 1) return DeleteLanguage.Last
-        languages = languages.filterIndexed { i, _ -> i != index }
-        selectedLanguage = null
-        return DeleteLanguage.Removed
+        val index = selectedLanguage
+        return when {
+            index == null || index !in languages.indices -> {
+                DeleteLanguage.NoSelection
+            }
+
+            languages.size <= 1 -> {
+                DeleteLanguage.Last
+            }
+
+            else -> {
+                languages = languages.filterIndexed { i, _ -> i != index }
+                selectedLanguage = null
+                DeleteLanguage.Removed
+            }
+        }
     }
 
     internal fun trySave(): SaveResult {
         val menu = hotkey.trim()
         val repeat = hotkeyRepeat.trim()
-        if (menu.isEmpty()) return SaveResult.Blocked(SettingsNotice.HotkeyEmpty)
-        if (repeat.isNotEmpty() && menu.equals(repeat, ignoreCase = true)) {
-            return SaveResult.Blocked(SettingsNotice.HotkeySame)
-        }
-        if (!isValidHotkey(menu)) return SaveResult.Blocked(SettingsNotice.HotkeyBad(menu))
-        if (repeat.isNotEmpty() && !isValidHotkey(repeat)) return SaveResult.Blocked(SettingsNotice.HotkeyBad(repeat))
-        if (defaultModel.trim().isEmpty()) return SaveResult.Blocked(SettingsNotice.ModelEmpty)
-        val clip = parseClip(clipWait) ?: return SaveResult.Blocked(SettingsNotice.ClipBad)
-        val accepted =
-            when (val read = readProxy()) {
-                is ProxyRead.Bad -> {
-                    return SaveResult.Blocked(SettingsNotice.ProxyBad(redactSecret(read.detail, apiKey)))
-                }
-                is ProxyRead.Ok -> read
+        val clip = parseClip(clipWait)
+        val proxyRead = if (clip != null) readProxy() else null
+        val blocked =
+            when {
+                menu.isEmpty() -> SettingsNotice.HotkeyEmpty
+                repeat.isNotEmpty() && menu.equals(repeat, ignoreCase = true) -> SettingsNotice.HotkeySame
+                !isValidHotkey(menu) -> SettingsNotice.HotkeyBad(menu)
+                repeat.isNotEmpty() && !isValidHotkey(repeat) -> SettingsNotice.HotkeyBad(repeat)
+                defaultModel.trim().isEmpty() -> SettingsNotice.ModelEmpty
+                clip == null -> SettingsNotice.ClipBad
+                proxyRead is ProxyRead.Bad -> SettingsNotice.ProxyBad(redactSecret(proxyRead.detail, apiKey))
+                else -> null
             }
-        return SaveResult.Ready(
-            SettingsDraft(
-                settings =
-                    Settings(
-                        baseUrl = baseUrl.trim(),
-                        defaultModel = defaultModel.trim(),
-                        proxy = accepted.proxy,
-                        proxyOn = accepted.enabled,
-                        hotkey = menu,
-                        hotkeyRepeat = repeat,
-                        markdown = markdown,
-                        uiLang = uiLang.trim().ifEmpty { "en" },
-                        appProfiling = profiling,
-                        clipWaitSeconds = clipWaitSeconds(clip),
-                        sentryErrors = sentryErrors,
-                        autostart = autostart,
-                        profileModel = profileModel.trim(),
-                    ),
-                apiKey = apiKey.trim(),
-                models = models.toList(),
-                modelsUrl = modelsUrl,
-                languages = languages.toList(),
-                retargetUrl = retargetedUrl?.takeIf { it == baseUrl.trim() },
-            ),
-        )
+        return if (blocked != null) {
+            SaveResult.Blocked(blocked)
+        } else {
+            val accepted = proxyRead as ProxyRead.Ok
+            SaveResult.Ready(buildSettingsDraft(this, menu, repeat, accepted, clip!!))
+        }
     }
 }
+
+/** Recommended and retargeted ids belong to the address in the field, not to the loaded list. */
+private fun adoptStoredAddress(
+    form: SettingsForm,
+    storedModels: (String) -> List<KnownModel>,
+) {
+    val url = form.baseUrl.trim()
+    if (form.modelsUrl == url) return
+    form.models = storedModels(url)
+    form.modelsUrl = url
+    form.selectedModel = null
+}
+
+private fun buildSettingsDraft(
+    form: SettingsForm,
+    menu: String,
+    repeat: String,
+    accepted: ProxyRead.Ok,
+    clip: Double,
+): SettingsDraft =
+    SettingsDraft(
+        settings =
+            Settings(
+                baseUrl = form.baseUrl.trim(),
+                defaultModel = form.defaultModel.trim(),
+                proxy = accepted.proxy,
+                proxyOn = accepted.enabled,
+                hotkey = menu,
+                hotkeyRepeat = repeat,
+                markdown = form.markdown,
+                uiLang = form.uiLang.trim().ifEmpty { "en" },
+                appProfiling = form.profiling,
+                clipWaitSeconds = clipWaitSeconds(clip),
+                sentryErrors = form.sentryErrors,
+                autostart = form.autostart,
+                profileModel = form.profileModel.trim(),
+            ),
+        apiKey = form.apiKey.trim(),
+        models = form.models.toList(),
+        modelsUrl = form.modelsUrl,
+        languages = form.languages.toList(),
+        retargetUrl = form.retargetedUrl?.takeIf { it == form.baseUrl.trim() },
+    )

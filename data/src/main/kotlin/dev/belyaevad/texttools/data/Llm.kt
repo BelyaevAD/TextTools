@@ -18,9 +18,6 @@ import io.ktor.http.IllegalHeaderValueException
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import java.io.IOException
-import java.net.URI
-import java.net.URISyntaxException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -32,6 +29,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 
 /** OpenAI-compatible chat client. The key is a header, never a temp file. */
 class LlmClient(
@@ -167,7 +167,12 @@ class LlmClient(
     /** The address text never goes into an error. */
     private fun usableAddress(base: String): Boolean {
         val scheme = base.substringBefore("://", "").lowercase()
-        val authority = base.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+        val authority =
+            base
+                .substringAfter("://")
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
         val host = authority.substringAfterLast('@')
         // Ktor fills an empty host, as in "http://:8080", with localhost.
         if (scheme !in listOf("http", "https") || host.substringBefore(':').isEmpty()) return false
@@ -188,10 +193,8 @@ class LlmClient(
         val usage = root["usage"] as? JsonObject ?: return null
         val prompt = (usage["prompt_tokens"] as? JsonPrimitive)?.intOrNull
         val completion = (usage["completion_tokens"] as? JsonPrimitive)?.intOrNull
-        if (prompt == null && completion == null) return null
-        return Usage(prompt ?: 0, completion ?: 0)
+        return if (prompt == null && completion == null) null else Usage(prompt ?: 0, completion ?: 0)
     }
-
 }
 
 private val HTTP_OK_RANGE = 200..299

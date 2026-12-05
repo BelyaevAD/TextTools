@@ -85,28 +85,9 @@ fun SettingsApiTab(
     actions: ApiActions,
 ) {
     Column(Modifier.fillMaxSize()) {
-        if (form.apiKey.isBlank()) {
-            Text(
-                stringResource(Res.string.settings_need_key),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
-        if (status != null) {
-            Text(
-                status,
-                color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
+        ApiStatusBanner(form.apiKey, status, statusIsError)
         FieldLabel(stringResource(Res.string.settings_base_url))
-        UrlBox(
-            value = form.baseUrl,
-            onValue = { form.baseUrl = it },
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        UrlBox(value = form.baseUrl, onValue = { form.baseUrl = it }, modifier = Modifier.padding(top = 4.dp))
         FieldLabel(stringResource(Res.string.settings_api_key), Modifier.padding(top = 4.dp))
         AppField(
             value = form.apiKey,
@@ -114,32 +95,7 @@ fun SettingsApiTab(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             password = true,
         )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                checked = form.proxyOn,
-                onCheckedChange = {
-                    form.proxyOn = it
-                    actions.onDismissError()
-                },
-            )
-            Text(stringResource(Res.string.settings_proxy), fontSize = 13.sp, modifier = Modifier.width(72.dp))
-            AppField(
-                value = form.proxy,
-                onValueChange = {
-                    form.proxy = it
-                    actions.onDismissError()
-                },
-                modifier = Modifier.weight(1f),
-                enabled = form.proxyOn,
-            )
-        }
-        Hint(
-            stringResource(Res.string.settings_proxy_hint),
-            Modifier.padding(start = 108.dp, top = 2.dp),
-        )
+        ApiProxyRow(form, actions.onDismissError)
         FieldLabel(stringResource(Res.string.settings_model), Modifier.padding(top = 4.dp))
         AppField(
             value = form.defaultModel,
@@ -152,32 +108,97 @@ fun SettingsApiTab(
             onMakeDefault = actions.onMakeDefault,
             modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
         )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TabButton(stringResource(Res.string.settings_load), !form.busy, actions.onLoad, Modifier.weight(1f))
-            TabButton(stringResource(Res.string.settings_recommend), !form.busy, actions.onRecommend, Modifier.weight(1f))
-            TabButton(stringResource(Res.string.settings_test), !form.busy, actions.onTest, Modifier.weight(1f))
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TabButton(
-                stringResource(Res.string.settings_make_default),
-                enabled = true,
-                onClick = { actions.onMakeDefault(form.selectedModel) },
-                modifier = Modifier.weight(1f),
-            )
-            TabButton(
-                stringResource(Res.string.settings_retarget),
-                enabled = !form.busy,
-                onClick = actions.onRetarget,
-                modifier = Modifier.weight(1.4f),
-            )
-        }
+        ApiButtonsRow(form, actions)
         Hint(stringResource(Res.string.settings_models_hint), Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun ApiStatusBanner(
+    apiKey: String,
+    status: String?,
+    statusIsError: Boolean,
+) {
+    if (apiKey.isBlank()) {
+        Text(
+            stringResource(Res.string.settings_need_key),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+    }
+    if (status != null) {
+        Text(
+            status,
+            color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun ApiProxyRow(
+    form: SettingsForm,
+    onDismissError: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = form.proxyOn,
+            onCheckedChange = {
+                form.proxyOn = it
+                onDismissError()
+            },
+        )
+        Text(stringResource(Res.string.settings_proxy), fontSize = 13.sp, modifier = Modifier.width(72.dp))
+        AppField(
+            value = form.proxy,
+            onValueChange = {
+                form.proxy = it
+                onDismissError()
+            },
+            modifier = Modifier.weight(1f),
+            enabled = form.proxyOn,
+        )
+    }
+    Hint(
+        stringResource(Res.string.settings_proxy_hint),
+        Modifier.padding(start = 108.dp, top = 2.dp),
+    )
+}
+
+@Composable
+private fun ApiButtonsRow(
+    form: SettingsForm,
+    actions: ApiActions,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TabButton(stringResource(Res.string.settings_load), !form.busy, actions.onLoad, Modifier.weight(1f))
+        TabButton(stringResource(Res.string.settings_recommend), !form.busy, actions.onRecommend, Modifier.weight(1f))
+        TabButton(stringResource(Res.string.settings_test), !form.busy, actions.onTest, Modifier.weight(1f))
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TabButton(
+            stringResource(Res.string.settings_make_default),
+            enabled = true,
+            onClick = { actions.onMakeDefault(form.selectedModel) },
+            modifier = Modifier.weight(1f),
+        )
+        TabButton(
+            stringResource(Res.string.settings_retarget),
+            enabled = !form.busy,
+            onClick = actions.onRetarget,
+            modifier = Modifier.weight(1.4f),
+        )
     }
 }
 

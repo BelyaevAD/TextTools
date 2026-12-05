@@ -66,9 +66,12 @@ private fun screenAt(
 ): ScreenScale? {
     // Origins are exact and far edges are rounded estimates, so on an overlap the later-starting screen wins.
     val holding = screens.filter { it.device.containsX(x) && it.device.containsY(y) }
-    if (holding.isNotEmpty()) return holding.maxWith(compareBy({ it.device.left }, { it.device.top }))
-    val area = nearestWorkArea(x, y, screens.map { it.device }) ?: return null
-    return screens.first { it.device == area }
+    return if (holding.isNotEmpty()) {
+        holding.maxWith(compareBy({ it.device.left }, { it.device.top }))
+    } else {
+        val area = nearestWorkArea(x, y, screens.map { it.device })
+        area?.let { target -> screens.first { it.device == target } }
+    }
 }
 
 private fun ScreenScale.map(point: ScreenPoint): ScreenPoint =

@@ -125,38 +125,21 @@ private fun HistoryTableWindow(
     ) {
         if (!place.restored) fitVisibleFrame(windowState.size) { windowState.size = it }
         keepWindowFrame("history")
-        AppTheme {
-            Surface(modifier = Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().padding(10.dp)) {
-                    HistoryTable(
-                        rows = rows,
-                        columns = columns,
-                        selected = index,
-                        onSelect = { selected = it },
-                        onOpen = {
-                            selected = it
-                            opened = OpenedText(rows[it].actionName, rows[it].result)
-                        },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
-                    Row(
-                        Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        HistoryButton(tr(Hist.OPEN_RESULT), Modifier.width(OpenWidth)) {
-                            opened = OpenedText(rows[index].actionName, rows[index].result)
-                        }
-                        HistoryButton(tr(Hist.OPEN_SOURCE), Modifier.width(OpenWidth)) {
-                            opened = OpenedText("${rows[index].actionName} - $suffix", rows[index].source)
-                        }
-                        HistoryButton(tr(Hist.COPY), Modifier.width(CopyWidth)) {
-                            hooks.onCopy(rows[index].result)
-                        }
-                        HistoryButton(tr(Hist.CLOSE), Modifier.width(CloseWidth), hooks.onClose)
-                    }
-                }
-            }
-        }
+        HistoryTableContent(
+            rows = rows,
+            columns = columns,
+            selected = index,
+            onSelect = { selected = it },
+            onOpen = { row ->
+                selected = row
+                opened = OpenedText(rows[row].actionName, rows[row].result)
+            },
+            onOpenSource = {
+                opened = OpenedText("${rows[index].actionName} - $suffix", rows[index].source)
+            },
+            onCopy = { hooks.onCopy(rows[index].result) },
+            onClose = hooks.onClose,
+        )
     }
 
     opened?.let { item ->
@@ -168,6 +151,43 @@ private fun HistoryTableWindow(
             onClose = { opened = null },
             placementId = "history-text",
         )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun HistoryTableContent(
+    rows: List<HistoryRecord>,
+    columns: List<HistoryColumn>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onOpen: (Int) -> Unit,
+    onOpenSource: () -> Unit,
+    onCopy: () -> Unit,
+    onClose: () -> Unit,
+) {
+    AppTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(10.dp)) {
+                HistoryTable(
+                    rows = rows,
+                    columns = columns,
+                    selected = selected,
+                    onSelect = onSelect,
+                    onOpen = onOpen,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HistoryButton(tr(Hist.OPEN_RESULT), Modifier.width(OpenWidth)) { onOpen(selected) }
+                    HistoryButton(tr(Hist.OPEN_SOURCE), Modifier.width(OpenWidth), onOpenSource)
+                    HistoryButton(tr(Hist.COPY), Modifier.width(CopyWidth), onCopy)
+                    HistoryButton(tr(Hist.CLOSE), Modifier.width(CloseWidth), onClose)
+                }
+            }
+        }
     }
 }
 

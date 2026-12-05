@@ -53,14 +53,13 @@ private fun takeBlock(
     lines: List<String>,
     index: Int,
 ): Pair<MdBlock, Int>? {
-    readFence(lines, index)?.let { return it }
-    readTable(lines, index)?.let { return it }
-    readBullets(lines, index)?.let { return it }
-    readNumbers(lines, index)?.let { return it }
     val line = lines[index]
-    readHeading(line, index)?.let { return it }
-    if (line.isBlank()) return null
-    return MdBlock.Paragraph(line) to (index + 1)
+    return readFence(lines, index)
+        ?: readTable(lines, index)
+        ?: readBullets(lines, index)
+        ?: readNumbers(lines, index)
+        ?: readHeading(line, index)
+        ?: if (line.isBlank()) null else MdBlock.Paragraph(line) to (index + 1)
 }
 
 private fun readFence(
@@ -143,8 +142,11 @@ private fun readHeading(
 ): Pair<MdBlock, Int>? {
     if (!line.startsWith("#")) return null
     val level = line.takeWhile { it == '#' }.length
-    if (level > 6 || line.getOrNull(level) != ' ') return null
-    return MdBlock.Heading(level, line.drop(level).trim()) to (index + 1)
+    return if (level > 6 || line.getOrNull(level) != ' ') {
+        null
+    } else {
+        MdBlock.Heading(level, line.drop(level).trim()) to (index + 1)
+    }
 }
 
 private fun splitRow(line: String): List<String> =

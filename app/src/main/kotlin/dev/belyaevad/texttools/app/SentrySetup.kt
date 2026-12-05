@@ -89,10 +89,10 @@ internal fun configureSentryOptions(
 
 /** Sends [error] when the error switch is on. Cancellation is ignored. A timeout is sent. */
 fun reportFailure(error: Throwable) {
-    if (!reportErrors.get()) return
-    if (error is CancellationException && error !is TimeoutCancellationException) return
-    if (!Sentry.isEnabled()) return
-    Sentry.captureException(error)
+    val cancelled = error is CancellationException && error !is TimeoutCancellationException
+    if (reportErrors.get() && !cancelled && Sentry.isEnabled()) {
+        Sentry.captureException(error)
+    }
 }
 
 /** Blocks until the queued event is sent, or the timeout passes. */

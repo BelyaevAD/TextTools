@@ -67,9 +67,11 @@ fun searchModel(
     baseUrl: String,
 ): String {
     val name = model.trim()
-    if (name.isEmpty() || !baseUrl.contains("openrouter.ai", ignoreCase = true)) return name
-    if (name.endsWith(":online", ignoreCase = true)) return name
-    return "$name:online"
+    val needsOnline =
+        name.isNotEmpty() &&
+            baseUrl.contains("openrouter.ai", ignoreCase = true) &&
+            !name.endsWith(":online", ignoreCase = true)
+    return if (needsOnline) "$name:online" else name
 }
 
 /**
@@ -88,8 +90,7 @@ fun parseAppDescription(text: String): AppDescription? {
             line.startsWith("HINT:") -> hint = line.removePrefix("HINT:").trim()
         }
     }
-    if (description.isEmpty() && hint.isEmpty()) return null
-    return AppDescription(description, hint)
+    return if (description.isEmpty() && hint.isEmpty()) null else AppDescription(description, hint)
 }
 
 /**
@@ -122,10 +123,13 @@ fun profilePending(
 ): Boolean {
     val name = proc.trim()
     val prefix = addedPrefix.trim()
-    if (name.isEmpty()) return false
-    val matched = matchApp(apps, name, title) ?: return true
-    if (matched.hint.isNotEmpty() || matched.title.isNotEmpty() || prefix.isEmpty()) return false
-    return matched.name.equals(name, ignoreCase = true) && matched.description.startsWith(prefix)
+    val matched = if (name.isEmpty()) null else matchApp(apps, name, title)
+    return when {
+        name.isEmpty() -> false
+        matched == null -> true
+        matched.hint.isNotEmpty() || matched.title.isNotEmpty() || prefix.isEmpty() -> false
+        else -> matched.name.equals(name, ignoreCase = true) && matched.description.startsWith(prefix)
+    }
 }
 
 /**
@@ -140,18 +144,23 @@ fun settleUnidentified(
 ): List<AppProfile> {
     val name = proc.trim()
     val text = description.trim()
-    if (name.isEmpty() || text.isEmpty()) return apps
     val index =
-        apps.indexOfLast { row ->
-            row.proc.equals(name, ignoreCase = true) &&
-                row.title.isEmpty() &&
-                row.hint.isEmpty() &&
-                row.name.equals(name, ignoreCase = true)
+        if (name.isEmpty() || text.isEmpty()) {
+            -1
+        } else {
+            apps.indexOfLast { row ->
+                row.proc.equals(name, ignoreCase = true) &&
+                    row.title.isEmpty() &&
+                    row.hint.isEmpty() &&
+                    row.name.equals(name, ignoreCase = true)
+            }
         }
-    if (index < 0) return apps
-    val current = apps[index]
-    if (current.description == text) return apps
-    return apps.toMutableList().also { it[index] = current.copy(description = text) }
+    val current = apps.getOrNull(index)
+    return if (current == null || current.description == text) {
+        apps
+    } else {
+        apps.toMutableList().also { it[index] = current.copy(description = text) }
+    }
 }
 
 /** Writes a received description onto the neutral row for [proc]. Other rows stay. */

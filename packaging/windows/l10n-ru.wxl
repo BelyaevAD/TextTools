@@ -6,16 +6,16 @@
   <String Id="DesktopShortcutCheck" Overridable="yes">Создать ярлык на рабочем столе</String>
   <String Id="StartMenuShortcutCheck" Overridable="yes">Создать ярлык в меню «Пуск»</String>
   <String Id="LaunchAfterCheck" Overridable="yes">Запустить TextTools после установки</String>
-  <String Id="message.install.dir.exist">The folder [INSTALLDIR] already exist. Would you like to install to that folder anyway?</String>
-  <String Id="MainFeatureTitle">Main Feature</String>
-  <String Id="DowngradeErrorMessage">A higher version of [ProductName] is already installed. Downgrades disabled. Setup will now exit.</String>
-  <String Id="DisallowUpgradeErrorMessage">A lower version of [ProductName] is already installed. Upgrades disabled. Setup will now exit.</String>
-  <String Id="ShortcutPromptDlg_Title">[ProductName] Setup</String>
-  <String Id="ShortcutPromptDlgTitle">{\WixUI_Font_Title}Shortcuts</String>
+  <String Id="message.install.dir.exist">Папка [INSTALLDIR] уже существует. Всё равно выполнить установку в эту папку?</String>
+  <String Id="MainFeatureTitle">Основные компоненты</String>
+  <String Id="DowngradeErrorMessage">Более новая версия [ProductName] уже установлена. Откат на предыдущую версию отключён. Установка будет прервана.</String>
+  <String Id="DisallowUpgradeErrorMessage">Более старая версия [ProductName] уже установлена. Обновление отключено. Установка будет прервана.</String>
+  <String Id="ShortcutPromptDlg_Title">Установка [ProductName]</String>
+  <String Id="ShortcutPromptDlgTitle">{\WixUI_Font_Title}Ярлыки</String>
   <String Id="ShortcutPromptDlgBannerBitmap">WixUI_Bmp_Banner</String>
   <String Id="ShortcutPromptDlgDescription">Ярлыки можно не создавать. Программу всё равно можно открыть из установленной папки.</String>
   <String Id="ShortcutPromptDlgDesktopShortcutControlLabel">Создать ярлык на рабочем столе</String>
   <String Id="ShortcutPromptDlgStartMenuShortcutControlLabel">Создать ярлык в меню «Пуск»</String>
-  <String Id="InstallDirNotEmptyDlg_Title">[ProductName] Setup</String>
-  <String Id="ContextMenuCommandLabel">Open with [ProductName]</String>
+  <String Id="InstallDirNotEmptyDlg_Title">Установка [ProductName]</String>
+  <String Id="ContextMenuCommandLabel">Открыть с помощью [ProductName]</String>
 </WixLocalization>

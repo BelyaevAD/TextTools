@@ -10,6 +10,8 @@ import dev.belyaevad.texttools.domain.profilePending
 import dev.belyaevad.texttools.domain.settleUnidentified
 import dev.belyaevad.texttools.domain.withNeutralApp
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
+import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -28,7 +30,8 @@ class AppProfiler(
 ) {
     /**
      * One lookup per executable for the whole process.
-     * [consider] builds a new profiler on every action, so an instance field would not stop a second action from asking again while the first lookup is still running.
+     * [consider] builds a new profiler on every action, so an instance field would not stop
+     * a second action from asking again while the first lookup is still running.
      */
     private companion object {
         val asking = ConcurrentHashMap.newKeySet<String>()
@@ -39,6 +42,7 @@ class AppProfiler(
      * An automatic row whose description still starts with the added prefix is asked again
      * after a failed request. A finished UNKNOWN answer is not asked again.
      */
+    @Suppress("LongParameterList")
     fun consider(
         proc: String,
         title: String,
@@ -54,17 +58,16 @@ class AppProfiler(
             save(stored)
             note("new application: ${proc.trim()} - profile stays neutral")
         }
-        if (!enabled) return
         val latest = if (stored !== current) stored else current
-        if (!profilePending(latest, proc, title, addedPrefix)) return
         val key = proc.trim().lowercase()
-        if (!asking.add(key)) return
-        note("requesting description: ${proc.trim()}")
-        background {
-            try {
-                fill(proc, title, windowClass, unknownDescription)
-            } finally {
-                asking.remove(key)
+        if (enabled && profilePending(latest, proc, title, addedPrefix) && asking.add(key)) {
+            note("requesting description: ${proc.trim()}")
+            background {
+                try {
+                    fill(proc, title, windowClass, unknownDescription)
+                } finally {
+                    asking.remove(key)
+                }
             }
         }
     }
@@ -75,26 +78,9 @@ class AppProfiler(
         windowClass: String,
         unknownDescription: String,
     ) {
-        val notes =
-            try {
-                search(proc, title)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                ""
-            }
+        val notes = searchNotes(proc, title)
         val messages = profileMessages(proc, title, notes, windowClass)
-        val text =
-            try {
-                val (body, usage) = ask(profilingModel, messages)
-                if (usage != null) onUsage(usage)
-                body
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                note("description for ${proc.trim()} was not requested (${error.message})")
-                return
-            }
+        val text = requestDescription(proc, messages) ?: return
         val parsed = parseAppDescription(text)
         if (parsed == null) {
             val current = apps()
@@ -107,12 +93,55 @@ class AppProfiler(
         val updated = applyAppDescription(latest, proc, parsed)
         if (updated === latest) {
             note("description for ${proc.trim()}: profile is no longer neutral")
-            return
+        } else {
+            save(updated)
+            val suffix = if (parsed.hint.isEmpty()) " (no prompt note)" else ""
+            note("description received: ${proc.trim()}$suffix")
         }
-        save(updated)
-        val suffix = if (parsed.hint.isEmpty()) " (no prompt note)" else ""
-        note("description received: ${proc.trim()}$suffix")
     }
+
+    private suspend fun searchNotes(
+        proc: String,
+        title: String,
+    ): String =
+        try {
+            search(proc, title)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            ""
+        } catch (_: IllegalStateException) {
+            ""
+        } catch (_: IllegalArgumentException) {
+            ""
+        }
+
+    private suspend fun requestDescription(
+        proc: String,
+        messages: List<ChatMessage>,
+    ): String? =
+        try {
+            val (body, usage) = ask(profilingModel, messages)
+            if (usage != null) onUsage(usage)
+            body
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            note("description for ${proc.trim()} was not requested (${error.message})")
+            null
+        } catch (error: SQLException) {
+            note("description for ${proc.trim()} was not requested (${error.message})")
+            null
+        } catch (error: IllegalStateException) {
+            note("description for ${proc.trim()} was not requested (${error.message})")
+            null
+        } catch (error: IllegalArgumentException) {
+            note("description for ${proc.trim()} was not requested (${error.message})")
+            null
+        } catch (error: SecurityException) {
+            note("description for ${proc.trim()} was not requested (${error.message})")
+            null
+        }
 
     /** OpenRouter `:online` can reject a model. The web notes are already in the prompt, so the plain id is enough. */
     private suspend fun ask(
@@ -123,10 +152,26 @@ class AppProfiler(
             complete(model, messages)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            val plain = model.removeSuffix(":online")
-            if (plain == model) throw error
-            note("web model $model was refused, asking $plain")
-            complete(plain, messages)
+        } catch (error: IOException) {
+            askPlain(model, messages, error)
+        } catch (error: SQLException) {
+            askPlain(model, messages, error)
+        } catch (error: IllegalStateException) {
+            askPlain(model, messages, error)
+        } catch (error: IllegalArgumentException) {
+            askPlain(model, messages, error)
+        } catch (error: SecurityException) {
+            askPlain(model, messages, error)
         }
+
+    private suspend fun askPlain(
+        model: String,
+        messages: List<ChatMessage>,
+        error: Throwable,
+    ): Pair<String, Usage?> {
+        val plain = model.removeSuffix(":online")
+        if (plain == model) throw error
+        note("web model $model was refused, asking $plain")
+        return complete(plain, messages)
+    }
 }

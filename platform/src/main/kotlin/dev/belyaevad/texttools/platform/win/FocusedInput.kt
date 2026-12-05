@@ -46,39 +46,38 @@ internal fun acceptsTypedText(
     enabled: Boolean,
     focusable: Boolean?,
     readOnly: Boolean?,
-): Boolean {
-    if (!enabled || focusable == false) return false
-    if (readOnly == true || controlType == null) return false
-    if (controlType == UIA_EDIT || controlType == UIA_COMBO) return true
-    return controlType == UIA_DOCUMENT && readOnly == false
-}
+): Boolean =
+    enabled &&
+        focusable != false &&
+        readOnly != true &&
+        when (controlType) {
+            UIA_EDIT, UIA_COMBO -> true
+            UIA_DOCUMENT -> readOnly == false
+            else -> false
+        }
 
 /** The focused control of [hwnd] when it belongs to that window and can take typed text. */
 internal fun focusedInputAcceptsText(hwnd: HWND): Boolean {
-    if (!windowsHost()) return false
-    val field = readFocusedField() ?: return false
+    val field = if (windowsHost()) readFocusedField() else null
     val pid = IntByReference()
-    User32.INSTANCE.GetWindowThreadProcessId(hwnd, pid)
-    if (pid.value == 0 || field.processId != pid.value) return false
-    return acceptsTypedText(field.controlType, field.enabled, field.focusable, field.readOnly)
+    if (field != null) User32.INSTANCE.GetWindowThreadProcessId(hwnd, pid)
+    return field != null &&
+        pid.value != 0 &&
+        field.processId == pid.value &&
+        acceptsTypedText(field.controlType, field.enabled, field.focusable, field.readOnly)
 }
 
 /** Screen rectangle of the focused editable control in [hwnd]'s process. Null for a page selection. */
 internal fun focusedInputBounds(hwnd: HWND): WindowBounds? {
-    if (!windowsHost()) return null
-    val read =
-        try {
-            queryFocusedRead()
-        } catch (_: Throwable) {
-            null
-        } ?: return null
+    val read = if (windowsHost()) readFocusedSafely() else null
     val pid = IntByReference()
-    User32.INSTANCE.GetWindowThreadProcessId(hwnd, pid)
-    if (pid.value == 0 || read.field.processId != pid.value) return null
-    if (!acceptsTypedText(read.field.controlType, read.field.enabled, read.field.focusable, read.field.readOnly)) {
-        return null
-    }
-    return read.bounds?.let(::userSpace)
+    if (read != null) User32.INSTANCE.GetWindowThreadProcessId(hwnd, pid)
+    val valid =
+        read != null &&
+            pid.value != 0 &&
+            read.field.processId == pid.value &&
+            acceptsTypedText(read.field.controlType, read.field.enabled, read.field.focusable, read.field.readOnly)
+    return if (valid) read.bounds?.let(::userSpace) else null
 }
 
 private data class FocusedRead(
@@ -87,19 +86,20 @@ private data class FocusedRead(
 )
 
 /** Focused UI Automation element. Null when Windows does not return one. */
-internal fun readFocusedField(): FocusedField? {
-    if (!windowsHost()) return null
-    return try {
-        queryFocusedRead()?.field
+internal fun readFocusedField(): FocusedField? = if (windowsHost()) readFocusedSafely()?.field else null
+
+@Suppress("TooGenericExceptionCaught") // COM UI Automation interop boundary; native failures must not crash the tray.
+private fun readFocusedSafely(): FocusedRead? =
+    try {
+        queryFocusedRead()
     } catch (_: Throwable) {
         null
     }
-}
 
 private fun queryFocusedRead(): FocusedRead? {
     val started = Ole32.INSTANCE.CoInitializeEx(Pointer.NULL, 0).toInt()
     val ownInit = started == 0
-    try {
+    return try {
         val created = PointerByReference()
         val createdHr =
             Ole32.INSTANCE.CoCreateInstance(
@@ -110,40 +110,55 @@ private fun queryFocusedRead(): FocusedRead? {
                 created,
             )
         val client = created.value
-        if (!COMUtils.SUCCEEDED(createdHr) || client == null) return null
-        val automation = UiaCall(client)
-        try {
-            val focused = PointerByReference()
-            if (!COMUtils.SUCCEEDED(automation.call(GET_FOCUSED, focused))) return null
-            val elementPointer = focused.value ?: return null
-            val element = UiaCall(elementPointer)
+        if (COMUtils.SUCCEEDED(createdHr) && client != null) {
+            val automation = UiaCall(client)
             try {
-                val processId = element.intProperty(UIA_PROCESS) ?: return null
-                val controlType = element.intProperty(UIA_CONTROL_TYPE) ?: return null
-                val enabled = element.boolProperty(UIA_ENABLED) ?: return null
-                val field =
-                    FocusedField(
-                        processId = processId,
-                        controlType = controlType,
-                        enabled = enabled,
-                        focusable = element.boolProperty(UIA_FOCUSABLE),
-                        readOnly = element.boolProperty(UIA_VALUE_READ_ONLY),
-                    )
-                val bounds =
-                    if (acceptsTypedText(controlType, enabled, field.focusable, field.readOnly)) {
-                        element.bounds()
-                    } else {
-                        null
-                    }
-                return FocusedRead(field, bounds)
+                queryAutomationElement(automation)
             } finally {
-                element.Release()
+                automation.Release()
             }
-        } finally {
-            automation.Release()
+        } else {
+            null
         }
     } finally {
         if (ownInit) Ole32.INSTANCE.CoUninitialize()
+    }
+}
+
+private fun queryAutomationElement(automation: UiaCall): FocusedRead? {
+    val focused = PointerByReference()
+    val elementPointer = if (COMUtils.SUCCEEDED(automation.call(GET_FOCUSED, focused))) focused.value else null
+    if (elementPointer == null) return null
+    val element = UiaCall(elementPointer)
+    return try {
+        readElement(element)
+    } finally {
+        element.Release()
+    }
+}
+
+private fun readElement(element: UiaCall): FocusedRead? {
+    val processId = element.intProperty(UIA_PROCESS)
+    val controlType = element.intProperty(UIA_CONTROL_TYPE)
+    val enabled = element.boolProperty(UIA_ENABLED)
+    return if (processId == null || controlType == null || enabled == null) {
+        null
+    } else {
+        val field =
+            FocusedField(
+                processId = processId,
+                controlType = controlType,
+                enabled = enabled,
+                focusable = element.boolProperty(UIA_FOCUSABLE),
+                readOnly = element.boolProperty(UIA_VALUE_READ_ONLY),
+            )
+        val bounds =
+            if (acceptsTypedText(controlType, enabled, field.focusable, field.readOnly)) {
+                element.bounds()
+            } else {
+                null
+            }
+        FocusedRead(field, bounds)
     }
 }
 
@@ -166,6 +181,7 @@ private class UiaCall(
             }
         }
 
+    @Suppress("TooGenericExceptionCaught") // COM VARIANT SAFEARRAY read boundary; native errors must not crash the tray.
     fun bounds(): WindowBounds? {
         val variant = Variant.VARIANT()
         val hr =
@@ -214,12 +230,14 @@ private class UiaCall(
 
 /** Reads left, top, width, height from a UIA bounds VARIANT. The VARIANT keeps ownership of the array. */
 internal fun boundsOf(variant: Variant.VARIANT): WindowBounds? {
-    if (variant.getVarType().toInt() and VT_ARRAY == 0) return null
-    val array = variant.value as? OaIdl.SAFEARRAY ?: return null
-    val first = array.getLBound(0)
-    if (array.getUBound(0) - first + 1 < 4) return null
-    val values = (0..3).map { (array.getElement(first + it) as Number).toDouble() }
-    if (!values.all { it.isFinite() }) return null
-    if (values[2] < 2.0 || values[3] < 2.0) return null
-    return WindowBounds(values[0].toInt(), values[1].toInt(), (values[0] + values[2]).toInt(), (values[1] + values[3]).toInt())
+    val array = if (variant.getVarType().toInt() and VT_ARRAY != 0) variant.value as? OaIdl.SAFEARRAY else null
+    val first = array?.getLBound(0) ?: 0
+    val hasFour = array != null && array.getUBound(0) - first + 1 >= 4
+    val values = if (hasFour) (0..3).map { (array.getElement(first + it) as Number).toDouble() } else emptyList()
+    val valid = values.size == 4 && values.all { it.isFinite() } && values[2] >= 2.0 && values[3] >= 2.0
+    return if (valid) {
+        WindowBounds(values[0].toInt(), values[1].toInt(), (values[0] + values[2]).toInt(), (values[1] + values[3]).toInt())
+    } else {
+        null
+    }
 }

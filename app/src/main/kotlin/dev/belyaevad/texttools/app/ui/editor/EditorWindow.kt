@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
-import dev.belyaevad.texttools.app.ui.AppDangerButton
 import dev.belyaevad.texttools.app.ui.AppIcon
 import dev.belyaevad.texttools.app.ui.AppPrimaryButton
 import dev.belyaevad.texttools.app.ui.AppSecondaryButton
@@ -103,64 +102,88 @@ fun editorWindow(
         if (!place.restored) fitVisibleFrame(windowState.size) { windowState.size = it }
         keepWindowFrame("editor")
         key(language) {
-            AppTheme {
-                Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().padding(10.dp)) {
-                        AppTabs(
-                            selected = tab.value,
-                            labels = listOf(tr(Ed.TAB_ACTIONS), tr(Ed.TAB_QUICK), tr(Ed.TAB_APPS)),
-                            onSelect = { tab.value = it },
-                        )
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .padding(top = 6.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                .padding(8.dp),
-                        ) {
-                            editorPage(lists, dialogs, tab.value, languages, copySuffix, lastActionText)
-                        }
-                        Text(
-                            if (tab.value == 1) tr(Ed.HINT_QUICK) else tr(Ed.HINT, Factory.menuKeys.size),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        Row(
-                            Modifier.padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AppPrimaryButton(
-                                text = tr(Ed.SAVE),
-                                onClick = {
-                                    onSave(lists.actions.value.toList(), lists.quick.value.toList(), lists.apps.value.toList())
-                                },
-                                modifier = Modifier.width(150.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            )
-                            AppSecondaryButton(
-                                text = tr(Ed.CANCEL),
-                                onClick = onCancel,
-                                modifier = Modifier.width(120.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            )
-                            AppSecondaryButton(
-                                text = tr(Ed.RESET),
-                                onClick = { dialogs.confirmReset.value = true },
-                                modifier = Modifier.width(200.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            EditorContent(
+                lists = lists,
+                dialogs = dialogs,
+                tab = tab,
+                languages = languages,
+                copySuffix = copySuffix,
+                lastActionText = lastActionText,
+                onSave = {
+                    onSave(lists.actions.value.toList(), lists.quick.value.toList(), lists.apps.value.toList())
+                },
+                onCancel = onCancel,
+            )
             editorOverlays(lists, dialogs, languages, models, defaultModel)
         }
     }
 }
 
-private data class EditorLists(
+@Suppress("LongParameterList")
+@Composable
+private fun EditorContent(
+    lists: EditorLists,
+    dialogs: EditorDialogs,
+    tab: MutableState<Int>,
+    languages: List<OutputLanguage>,
+    copySuffix: String,
+    lastActionText: String,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AppTheme {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(10.dp)) {
+                AppTabs(
+                    selected = tab.value,
+                    labels = listOf(tr(Ed.TAB_ACTIONS), tr(Ed.TAB_QUICK), tr(Ed.TAB_APPS)),
+                    onSelect = { tab.value = it },
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        .padding(8.dp),
+                ) {
+                    editorPage(lists, dialogs, tab.value, languages, copySuffix, lastActionText)
+                }
+                Text(
+                    if (tab.value == 1) tr(Ed.HINT_QUICK) else tr(Ed.HINT, Factory.menuKeys.size),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppPrimaryButton(
+                        text = tr(Ed.SAVE),
+                        onClick = onSave,
+                        modifier = Modifier.width(150.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    )
+                    AppSecondaryButton(
+                        text = tr(Ed.CANCEL),
+                        onClick = onCancel,
+                        modifier = Modifier.width(120.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    )
+                    AppSecondaryButton(
+                        text = tr(Ed.RESET),
+                        onClick = { dialogs.confirmReset.value = true },
+                        modifier = Modifier.width(200.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal data class EditorLists(
     val actions: MutableState<List<Action>>,
     val quick: MutableState<List<QuickRefine>>,
     val apps: MutableState<List<AppProfile>>,
@@ -174,16 +197,14 @@ private data class EditorLists(
         actionIndex.value += 1
     }
 
-    fun moveAction(delta: Int) {
-        val moved = moveItem(actions.value, actionIndex.value, delta) ?: return
-        actions.value = moved.first
-        actionIndex.value = moved.second
-    }
-
-    fun moveQuick(delta: Int) {
-        val moved = moveItem(quick.value, quickIndex.value, delta) ?: return
-        quick.value = moved.first
-        quickIndex.value = moved.second
+    fun <T> moveRow(
+        list: MutableState<List<T>>,
+        selection: MutableState<Int>,
+        delta: Int,
+    ) {
+        val moved = moveItem(list.value, selection.value, delta) ?: return
+        list.value = moved.first
+        selection.value = moved.second
     }
 
     fun requestDeleteAction(
@@ -195,15 +216,6 @@ private data class EditorLists(
         } else if (actionIndex.value in actions.value.indices) {
             dialogs.deleteActionAt.value = actionIndex.value
         }
-    }
-
-    fun deleteQuick() {
-        if (quickIndex.value !in quick.value.indices) return
-        val index = quickIndex.value
-        val next = quick.value.toMutableList()
-        next.removeAt(index)
-        quick.value = next
-        quickIndex.value = index.coerceAtMost(next.lastIndex)
     }
 
     fun requestDeleteApp(dialogs: EditorDialogs) {
@@ -218,38 +230,27 @@ private data class EditorLists(
         if (open.index < 0) actionIndex.value = updated.lastIndex
     }
 
-    fun saveQuick(
-        open: OpenCard.QuickRow,
-        item: QuickRefine,
+    fun <T> saveRow(
+        list: MutableState<List<T>>,
+        selection: MutableState<Int>,
+        index: Int,
+        item: T,
     ) {
-        val next = quick.value.toMutableList()
-        if (open.index in next.indices) next[open.index] = item else next.add(item)
-        quick.value = next
-        quickIndex.value = if (open.index in next.indices) open.index else next.lastIndex
+        val next = list.value.toMutableList()
+        if (index in next.indices) next[index] = item else next.add(item)
+        list.value = next
+        selection.value = if (index in next.indices) index else next.lastIndex
     }
 
-    fun saveApp(
-        open: OpenCard.AppRow,
-        profile: AppProfile,
+    fun <T> removeAt(
+        list: MutableState<List<T>>,
+        selection: MutableState<Int>,
+        index: Int,
     ) {
-        val next = apps.value.toMutableList()
-        if (open.index in next.indices) next[open.index] = profile else next.add(profile)
-        apps.value = next
-        appIndex.value = if (open.index in next.indices) open.index else next.lastIndex
-    }
-
-    fun removeAction(index: Int) {
-        val next = actions.value.toMutableList()
+        val next = list.value.toMutableList()
         if (index in next.indices) next.removeAt(index)
-        actions.value = next
-        actionIndex.value = index.coerceAtMost(next.lastIndex)
-    }
-
-    fun removeApp(index: Int) {
-        val next = apps.value.toMutableList()
-        if (index in next.indices) next.removeAt(index)
-        apps.value = next
-        appIndex.value = index.coerceAtMost(next.lastIndex)
+        list.value = next
+        selection.value = index.coerceAtMost(next.lastIndex)
     }
 
     fun resetToFactory() {
@@ -262,7 +263,7 @@ private data class EditorLists(
     }
 }
 
-private data class EditorDialogs(
+internal data class EditorDialogs(
     val card: MutableState<OpenCard?>,
     val deleteActionAt: MutableState<Int?>,
     val deleteAppAt: MutableState<Int?>,
@@ -287,66 +288,9 @@ private fun editorPage(
     lastActionText: String,
 ) {
     when (tab) {
-        0 ->
-            actionsPage(
-                rows = lists.actions.value,
-                languages = languages,
-                selected = lists.actionIndex.value,
-                onSelect = { lists.actionIndex.value = it },
-                onOpen = { row ->
-                    lists.actionIndex.value = row
-                    dialogs.card.value = OpenCard.ActionRow(row, lists.actions.value[row])
-                },
-                onAdd = {
-                    dialogs.card.value =
-                        OpenCard.ActionRow(
-                            -1,
-                            Action(
-                                factoryId = null,
-                                name = "",
-                                icon = "",
-                                prefix = "",
-                                task = "",
-                                lang = "auto",
-                                styleOn = true,
-                                openInWindow = false,
-                                menuKey = freeMenuKey(lists.actions.value),
-                                model = null,
-                                role = null,
-                            ),
-                        )
-                },
-                onDuplicate = { lists.duplicate(copySuffix) },
-                onDelete = { lists.requestDeleteAction(dialogs, lastActionText) },
-                onUp = { lists.moveAction(-1) },
-                onDown = { lists.moveAction(1) },
-            )
-        1 ->
-            quickPage(
-                rows = lists.quick.value,
-                selected = lists.quickIndex.value,
-                onSelect = { lists.quickIndex.value = it },
-                onOpen = { row ->
-                    lists.quickIndex.value = row
-                    dialogs.card.value = OpenCard.QuickRow(row, lists.quick.value[row])
-                },
-                onAdd = { dialogs.card.value = OpenCard.QuickRow(-1, QuickRefine("", "")) },
-                onDelete = { lists.deleteQuick() },
-                onUp = { lists.moveQuick(-1) },
-                onDown = { lists.moveQuick(1) },
-            )
-        else ->
-            appsPage(
-                rows = lists.apps.value,
-                selected = lists.appIndex.value,
-                onSelect = { lists.appIndex.value = it },
-                onOpen = { row ->
-                    lists.appIndex.value = row
-                    dialogs.card.value = OpenCard.AppRow(row, lists.apps.value[row])
-                },
-                onAdd = { dialogs.card.value = OpenCard.AppRow(-1, AppProfile("", "", "", "", "")) },
-                onDelete = { lists.requestDeleteApp(dialogs) },
-            )
+        0 -> actionsTabPage(lists, dialogs, languages, copySuffix, lastActionText)
+        1 -> quickTabPage(lists, dialogs)
+        else -> appsTabPage(lists, dialogs)
     }
 }
 
@@ -358,8 +302,21 @@ private fun editorOverlays(
     models: List<String>,
     defaultModel: String,
 ) {
+    editorCardOverlay(lists, dialogs, languages, models, defaultModel)
+    editorConfirmOverlays(lists, dialogs)
+    dialogs.notice.value?.let { text -> noticeWindow(text, tr(Ed.OK)) { dialogs.notice.value = null } }
+}
+
+@Composable
+private fun editorCardOverlay(
+    lists: EditorLists,
+    dialogs: EditorDialogs,
+    languages: List<OutputLanguage>,
+    models: List<String>,
+    defaultModel: String,
+) {
     when (val open = dialogs.card.value) {
-        is OpenCard.ActionRow ->
+        is OpenCard.ActionRow -> {
             actionCard(
                 action = open.action,
                 actions = lists.actions.value,
@@ -373,26 +330,41 @@ private fun editorOverlays(
                 },
                 onCancel = { dialogs.card.value = null },
             )
-        is OpenCard.QuickRow ->
+        }
+
+        is OpenCard.QuickRow -> {
             quickCard(
                 item = open.item,
                 onSave = { item ->
-                    lists.saveQuick(open, item)
+                    lists.saveRow(lists.quick, lists.quickIndex, open.index, item)
                     dialogs.card.value = null
                 },
                 onCancel = { dialogs.card.value = null },
             )
-        is OpenCard.AppRow ->
+        }
+
+        is OpenCard.AppRow -> {
             appCard(
                 profile = open.profile,
                 onSave = { profile ->
-                    lists.saveApp(open, profile)
+                    lists.saveRow(lists.apps, lists.appIndex, open.index, profile)
                     dialogs.card.value = null
                 },
                 onCancel = { dialogs.card.value = null },
             )
-        null -> Unit
+        }
+
+        null -> {
+            Unit
+        }
     }
+}
+
+@Composable
+private fun editorConfirmOverlays(
+    lists: EditorLists,
+    dialogs: EditorDialogs,
+) {
     dialogs.deleteActionAt.value?.let { index ->
         confirmWindow(
             text =
@@ -407,7 +379,7 @@ private fun editorOverlays(
             no = tr(Ed.NO),
             onYes = {
                 dialogs.deleteActionAt.value = null
-                lists.removeAction(index)
+                lists.removeAt(lists.actions, lists.actionIndex, index)
             },
             onNo = { dialogs.deleteActionAt.value = null },
         )
@@ -426,7 +398,7 @@ private fun editorOverlays(
             no = tr(Ed.NO),
             onYes = {
                 dialogs.deleteAppAt.value = null
-                lists.removeApp(index)
+                lists.removeAt(lists.apps, lists.appIndex, index)
             },
             onNo = { dialogs.deleteAppAt.value = null },
         )
@@ -443,10 +415,9 @@ private fun editorOverlays(
             onNo = { dialogs.confirmReset.value = false },
         )
     }
-    dialogs.notice.value?.let { text -> noticeWindow(text, tr(Ed.OK)) { dialogs.notice.value = null } }
 }
 
-private sealed interface OpenCard {
+internal sealed interface OpenCard {
     data class ActionRow(
         val index: Int,
         val action: Action,
@@ -461,204 +432,4 @@ private sealed interface OpenCard {
         val index: Int,
         val profile: AppProfile,
     ) : OpenCard
-}
-
-@Composable
-private fun wideButton(
-    label: String,
-    secondary: Boolean = false,
-    danger: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val modifier = Modifier.fillMaxWidth()
-    val contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-    when {
-        danger ->
-            AppDangerButton(label, onClick, modifier, enabled, contentPadding, 13.sp)
-        secondary ->
-            AppSecondaryButton(label, onClick, modifier, enabled, contentPadding, 13.sp)
-        else ->
-            AppPrimaryButton(label, onClick, modifier, enabled, contentPadding, 13.sp)
-    }
-}
-
-@Composable
-private fun orderButtons(
-    label: String,
-    upEnabled: Boolean,
-    downEnabled: Boolean,
-    onUp: () -> Unit,
-    onDown: () -> Unit,
-) {
-    Text(label, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppSecondaryButton(
-            text = tr(Ed.UP),
-            onClick = onUp,
-            enabled = upEnabled,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            fontSize = 13.sp,
-        )
-        AppSecondaryButton(
-            text = tr(Ed.DOWN),
-            onClick = onDown,
-            enabled = downEnabled,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            fontSize = 13.sp,
-        )
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun actionsPage(
-    rows: List<Action>,
-    languages: List<OutputLanguage>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onOpen: (Int) -> Unit,
-    onAdd: () -> Unit,
-    onDuplicate: () -> Unit,
-    onDelete: () -> Unit,
-    onUp: () -> Unit,
-    onDown: () -> Unit,
-) {
-    val autoShort = tr(Ed.LANG_AUTO_SHORT)
-    val inWindow = tr(Ed.RESULT_WINDOW)
-    val replace = tr(Ed.RESULT_REPLACE)
-    val defaultModel = tr(Ed.MODEL_DEFAULT)
-    val chosen = selected in rows.indices
-    Row(Modifier.fillMaxSize()) {
-        editorTable(
-            headers =
-                listOf(
-                    tr(Ed.COL_KEY),
-                    tr(Ed.COL_NAME),
-                    tr(Ed.COL_RESULT),
-                    tr(Ed.COL_LANG),
-                    tr(Ed.COL_MODEL),
-                ),
-            weights = listOf(0.7f, 1.8f, 1.5f, 1.1f, 1.3f),
-            count = rows.size,
-            selected = selected,
-            onSelect = onSelect,
-            onOpen = onOpen,
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            text = { row, column ->
-                val action = rows[row]
-                when (column) {
-                    0 -> keyListLabel(action.menuKey)
-                    1 -> actionListName(action)
-                    2 -> if (action.openInWindow) inWindow else replace
-                    3 -> languageListLabel(action.lang, languages, autoShort)
-                    else -> modelListLabel(action.model, defaultModel)
-                }
-            },
-        )
-        Column(
-            Modifier.padding(start = 8.dp).width(160.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            wideButton(tr(Ed.ADD), onClick = onAdd)
-            wideButton(tr(Ed.EDIT), secondary = true, enabled = chosen, onClick = { if (chosen) onOpen(selected) })
-            wideButton(tr(Ed.DUP), secondary = true, enabled = chosen, onClick = onDuplicate)
-            wideButton(tr(Ed.DELETE), danger = true, enabled = chosen, onClick = onDelete)
-            orderButtons(
-                tr(Ed.GRID_ORDER),
-                upEnabled = selected > 0,
-                downEnabled = chosen && selected < rows.lastIndex,
-                onUp = onUp,
-                onDown = onDown,
-            )
-        }
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun quickPage(
-    rows: List<QuickRefine>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onOpen: (Int) -> Unit,
-    onAdd: () -> Unit,
-    onDelete: () -> Unit,
-    onUp: () -> Unit,
-    onDown: () -> Unit,
-) {
-    val chosen = selected in rows.indices
-    Row(Modifier.fillMaxSize()) {
-        editorTable(
-            headers = listOf(tr(Ed.COL_NAME), tr(Ed.COL_INSTR)),
-            weights = listOf(1.2f, 3f),
-            count = rows.size,
-            selected = selected,
-            onSelect = onSelect,
-            onOpen = onOpen,
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            text = { row, column -> if (column == 0) rows[row].label else rows[row].instruction },
-        )
-        Column(
-            Modifier.padding(start = 8.dp).width(160.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            wideButton(tr(Ed.ADD), onClick = onAdd)
-            wideButton(tr(Ed.EDIT), secondary = true, enabled = chosen, onClick = { if (chosen) onOpen(selected) })
-            wideButton(tr(Ed.DELETE), danger = true, enabled = chosen, onClick = onDelete)
-            orderButtons(
-                tr(Ed.ROW_ORDER),
-                upEnabled = selected > 0,
-                downEnabled = chosen && selected < rows.lastIndex,
-                onUp = onUp,
-                onDown = onDown,
-            )
-        }
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun appsPage(
-    rows: List<AppProfile>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onOpen: (Int) -> Unit,
-    onAdd: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val emptyHint = tr(Ed.NO_HINT)
-    val chosen = selected in rows.indices
-    Row(Modifier.fillMaxSize()) {
-        editorTable(
-            headers = listOf(tr(Ed.COL_PROC), tr(Ed.COL_TITLE), tr(Ed.COL_NAME), tr(Ed.COL_HINT)),
-            weights = listOf(1.2f, 1.3f, 1.3f, 1.6f),
-            count = rows.size,
-            selected = selected,
-            onSelect = onSelect,
-            onOpen = onOpen,
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            text = { row, column ->
-                val app = rows[row]
-                when (column) {
-                    0 -> app.proc
-                    1 -> titleCell(app.title)
-                    2 -> app.name
-                    else -> hintCell(app.hint, emptyHint)
-                }
-            },
-        )
-        Column(
-            Modifier.padding(start = 8.dp).width(160.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            wideButton(tr(Ed.ADD), onClick = onAdd)
-            wideButton(tr(Ed.EDIT), secondary = true, enabled = chosen, onClick = { if (chosen) onOpen(selected) })
-            wideButton(tr(Ed.DELETE), danger = true, enabled = chosen, onClick = onDelete)
-            Text(tr(Ed.APP_ORDER), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            Text(tr(Ed.APP_ORDER_HINT), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        }
-    }
 }

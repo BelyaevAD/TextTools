@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.7 — 2026-12-05
+
+- Upgraded Compose Desktop and Material 3 to 1.13.0 along with Ktor 3.6.2, Coroutines 1.11.0, Serialization 1.11.0, JNA 5.19.1, Sentry 8.67.0, Gradle 9.9.3, and ktlint 1.8.0 (now covering `:data` as well).
+- Completed Russian localization of the remaining system strings in the Windows MSI installer (`l10n-ru.wxl`) and removed the redundant `patchRuntimeCfg()` packaging workaround after verifying clean launcher startup.
+- Enabled stricter detekt complexity, line-length, return-count, naming, and exception rules across all modules and refactored long methods and broad catches to match.
+
+Downloads for this version are the Windows installer `TextTools-1.1.7.msi`. The Debian package and the macOS disk image were not rebuilt for this release: `./gradlew clean :app:packageDeb` and `sh packaging/macos/package-dmg.sh`.
+
 ## v1.1.6 — 2026-12-02
 
 - OpenRouter pricing lookup for the Settings model table and cost calculation now use the same `"pricing"` object parser so model descriptions mentioning `"prompt"` do not distort token prices.

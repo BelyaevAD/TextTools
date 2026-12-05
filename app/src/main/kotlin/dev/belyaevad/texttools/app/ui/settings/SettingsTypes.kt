@@ -1,12 +1,10 @@
 package dev.belyaevad.texttools.app.ui.settings
 
-import dev.belyaevad.texttools.app.ui.run.bannerMoney
 import dev.belyaevad.texttools.domain.CatalogEntry
 import dev.belyaevad.texttools.domain.ErrorReason
 import dev.belyaevad.texttools.domain.KnownModel
 import dev.belyaevad.texttools.domain.OutputLanguage
 import dev.belyaevad.texttools.domain.Settings
-import dev.belyaevad.texttools.domain.isLoopback
 import dev.belyaevad.texttools.domain.providerOf
 import dev.belyaevad.texttools.domain.roleModel
 
@@ -149,64 +147,6 @@ internal fun uiChoices(
     val base = bundled.ifEmpty { bundledUiLanguages() }
     if (current.isBlank() || base.any { it.code.equals(current, ignoreCase = true) }) return base
     return listOf(UiLanguageChoice(current, current)) + base
-}
-
-internal const val MISSING = "—"
-
-internal fun priceSlug(
-    modelId: String,
-    baseUrl: String,
-): String {
-    if ('/' in modelId) return modelId
-    val url = baseUrl.lowercase()
-    return when {
-        "openai.com" in url -> "openai/$modelId"
-        "anthropic.com" in url -> "anthropic/$modelId"
-        else -> modelId
-    }
-}
-
-internal fun catalogRow(
-    catalog: List<CatalogEntry>,
-    modelId: String,
-    baseUrl: String,
-): CatalogEntry? {
-    val slug = priceSlug(modelId, baseUrl)
-    return catalog.firstOrNull { it.id.equals(slug, ignoreCase = true) }
-        ?: catalog.firstOrNull { it.id.equals(modelId, ignoreCase = true) }
-        // A local model that shares a hosted model's name is not that vendor's model and has no price.
-        ?: catalog.takeUnless { isLoopback(baseUrl) }?.firstOrNull { it.id.substringAfter('/').equals(modelId, ignoreCase = true) }
-}
-
-internal fun contextText(entry: CatalogEntry?): String {
-    val length = entry?.contextLength ?: return MISSING
-    if (length <= 0) return MISSING
-    return groupDigits(length.toLong())
-}
-
-internal fun priceText(perToken: Double?): String {
-    if (perToken == null) return MISSING
-    return moneyPerMillion(perToken * 1_000_000.0)
-}
-
-internal fun moneyPerMillion(value: Double): String {
-    if (value < 0.0 || value.isNaN()) return MISSING
-    return bannerMoney(value)
-}
-
-internal fun groupDigits(value: Long): String {
-    val digits = value.toString()
-    val out = StringBuilder()
-    var count = 0
-    for (index in digits.indices.reversed()) {
-        if (count == 3) {
-            out.insert(0, ' ')
-            count = 0
-        }
-        out.insert(0, digits[index])
-        count++
-    }
-    return out.toString()
 }
 
 internal sealed interface SettingsNotice {

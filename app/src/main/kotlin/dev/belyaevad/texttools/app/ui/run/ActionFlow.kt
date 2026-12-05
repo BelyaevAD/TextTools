@@ -55,6 +55,8 @@ import texttools.app.generated.resources.app_nothing_to_repeat
 import texttools.app.generated.resources.app_request_failed
 import texttools.app.generated.resources.app_request_running
 import java.awt.MouseInfo
+import java.io.IOException
+import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val TOOLTIP_MILLIS = 1_600L
@@ -241,7 +243,16 @@ internal class ActionRun(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
+        } catch (error: IOException) {
+            reportFailure(error)
+            null
+        } catch (error: IllegalStateException) {
+            reportFailure(error)
+            null
+        } catch (error: IllegalArgumentException) {
+            reportFailure(error)
+            null
+        } catch (error: SQLException) {
             reportFailure(error)
             null
         }
@@ -253,8 +264,14 @@ internal class ActionRun(
         cursor: ScreenPoint,
     ): Boolean {
         when (outcome) {
-            null -> hooks.flash(REQUEST_FAILED)
-            is RunOutcome.Pasted -> return true
+            null -> {
+                hooks.flash(REQUEST_FAILED)
+            }
+
+            is RunOutcome.Pasted -> {
+                return true
+            }
+
             is RunOutcome.InWindow -> {
                 val chips = graph.store.quick()
                 val height =
@@ -271,8 +288,15 @@ internal class ActionRun(
                     ),
                 )
             }
-            is RunOutcome.Failed -> hooks.flash(uiText(outcome.reason.resource, outcome.httpStatus?.toString().orEmpty()))
-            RunOutcome.Busy -> hooks.flash(REQUEST_RUNNING)
+
+            is RunOutcome.Failed -> {
+                hooks.flash(uiText(outcome.reason.resource, outcome.httpStatus?.toString().orEmpty()))
+            }
+
+            RunOutcome.Busy -> {
+                hooks.flash(REQUEST_RUNNING)
+            }
+
             RunOutcome.NeedsKey -> {
                 hooks.flash(secretNote(graph.secrets) ?: NEED_KEY)
                 hooks.openSettings()
@@ -321,14 +345,15 @@ internal suspend fun handleChords(
     onRepeat: suspend () -> Unit,
 ) {
     for (chord in commands) {
-        if (menuOpen()) continue
-        if (busy()) {
-            flash(REQUEST_RUNNING)
-            continue
-        }
-        when (chord) {
-            GlobalChord.Menu -> onMenu()
-            GlobalChord.Repeat -> onRepeat()
+        if (!menuOpen()) {
+            if (busy()) {
+                flash(REQUEST_RUNNING)
+            } else {
+                when (chord) {
+                    GlobalChord.Menu -> onMenu()
+                    GlobalChord.Repeat -> onRepeat()
+                }
+            }
         }
     }
 }
@@ -365,14 +390,15 @@ internal suspend fun captureMenu(
     val cursor = pointerNow()
     val anchor = selectionAnchor(graph.watch, caret, cursor, source.bounds)
     val (selection, warning) = takeSelection(graph, seconds)
-    if (menuOpen()) return
-    if (selection.isEmpty()) {
-        flash(warning ?: NO_SELECTION)
-        return
+    if (!menuOpen()) {
+        if (selection.isEmpty()) {
+            flash(warning ?: NO_SELECTION)
+        } else {
+            val actions = graph.store.actions()
+            val placed = placeMenu(actions.size, anchor, cursor)
+            open(MenuRequest(selection, actions, placed.first, placed.second, source, anchor, cursor))
+        }
     }
-    val actions = graph.store.actions()
-    val placed = placeMenu(actions.size, anchor, cursor)
-    open(MenuRequest(selection, actions, placed.first, placed.second, source, anchor, cursor))
 }
 
 internal suspend fun captureRepeat(
@@ -397,12 +423,13 @@ internal suspend fun captureRepeat(
     val anchor = selectionAnchor(graph.watch, caret, cursor, source.bounds)
     val at = popupBeside(anchor, BANNER_OUTER_WIDTH, BANNER_OUTER_HEIGHT, currentWorkAreas(), cursor)
     val (selection, warning) = takeSelection(graph, seconds)
-    if (menuOpen()) return
-    if (selection.isEmpty()) {
-        runs.flash(warning ?: NO_SELECTION)
-        return
+    if (!menuOpen()) {
+        if (selection.isEmpty()) {
+            runs.flash(warning ?: NO_SELECTION)
+        } else {
+            runs.start(action, selection, extra, false, RunTarget(at, source, anchor, cursor))
+        }
     }
-    runs.start(action, selection, extra, false, RunTarget(at, source, anchor, cursor))
 }
 
 internal fun placeMenu(
@@ -424,10 +451,10 @@ internal suspend fun completeCall(
     settings: Settings,
     model: String,
     messages: List<ChatMessage>,
-): Pair<String, Usage?> {
+): Pair<String, Usage?> =
     try {
         val key = readApiKey(graph.secrets)
-        return graph.llm.complete(
+        graph.llm.complete(
             baseUrl = settings.baseUrl,
             apiKey = key,
             model = model,
@@ -438,11 +465,13 @@ internal suspend fun completeCall(
     } catch (cancelled: CancellationException) {
         if (cancelled is TimeoutCancellationException) reportFailure(cancelled)
         throw cancelled
-    } catch (error: Exception) {
-        reportFailure(error)
-        throw error
+    } catch (error: IOException) {
+        throw error.also(::reportFailure)
+    } catch (error: IllegalStateException) {
+        throw error.also(::reportFailure)
+    } catch (error: IllegalArgumentException) {
+        throw error.also(::reportFailure)
     }
-}
 
 internal suspend fun rememberDelivery(
     graph: AppGraph,
@@ -476,8 +505,13 @@ internal suspend fun rememberDelivery(
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (error: Exception) {
+    } catch (error: IOException) {
         reportFailure(error)
-        return
+    } catch (error: SQLException) {
+        reportFailure(error)
+    } catch (error: IllegalStateException) {
+        reportFailure(error)
+    } catch (error: IllegalArgumentException) {
+        reportFailure(error)
     }
 }

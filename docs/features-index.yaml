@@ -5,6 +5,7 @@ features:
     classes:
       - data/src/main/kotlin/dev/belyaevad/texttools/data/Llm.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/AppGraph.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/HttpRoutes.kt
     notes:
       - "current: LlmClient posts one non-streaming completion to the provider chat/completions path with a bearer header. The direct client is used unless a proxy is configured and the base URL is not loopback, in which case the proxy client is used. Both clients wait 180 seconds for response bytes. An empty body, empty content, or a non-success status fails the call. Token counts come from prompt_tokens and completion_tokens. When error reports are on, a failed call, including a socket timeout, is sent to GlitchTip."
       - "2026-11-11 fix: Model HTTP clients wait 180 seconds to read a chat completion. Why: OkHttp's 10 second read timeout aborted a live OpenAI completion and opened TEXTTOOLS-4. Now: both clients use a 180 second read timeout, and a timeout is still reported when error reports are on."
@@ -16,9 +17,10 @@ features:
       - CHANGELOG.md
       - app/build.gradle.kts
     notes:
-      - "current: A release number has three parts and is the same in the changelog heading, packageVersion, APP_VERSION, the installer name, and the tag. v1.1.6 is published. There is no open draft. Windows releases rebuild cleanly with Gradle 9.7.1, upgrade the local installation in place after stopping TextTools.exe, publish GitHub Release plus gh-pages together, and update these cards. Published tags v1.0 and v1.1 stay two-part."
+      - "current: A release number has three parts and is the same in the changelog heading, packageVersion, APP_VERSION, the installer name, and the tag. v1.1.7 is built and locally verified as Windows MSI-only (Compose 1.13.0, Gradle 9.9.3, Sentry 8.67.0, detekt/ktlint hardening, Russian MSI l10n, patchRuntimeCfg() permanently removed after verifying clean launcher startup without app.runtime=, and packageMsi passing explicit --resource-dir for Compose 1.13). Windows releases rebuild cleanly with Gradle 9.9.3, upgrade the local installation in place after stopping TextTools.exe, publish GitHub Release plus gh-pages together, and update these cards. Published tags v1.0 and v1.1 stay two-part."
       - "2026-12-02 digest: from 2026-11-13 to 2026-12-02, 7 lines. Kept: three-part release numbering advancing on each user-visible change while v1.0 and v1.1 stay, v1.1.2-v1.1.5 published with Settings version display, chord validation fixes, jna-platform bindings, and Gradle 9.7.1. Dropped: v1.2 batching and superseded open-draft states for v1.1.2-v1.1.4."
       - "2026-12-02 change: v1.1.6 is published. Why: Main.kt was split into ActionFlow and UiSettings with unified OpenRouter pricing, provider call metrics, and history/log recording, and local release rules were aligned with Windows MSI upgrade checks. Now: the tag, Windows installer, APP_VERSION, and changelog heading are 1.1.6, and there is no open draft."
+      - "2026-12-05 change: Prepared and locally verified v1.1.7 (Windows MSI-only) with Compose/Material 3 1.13.0, Gradle 9.9.3, Sentry 8.67.0, ktlint 1.8.0 (including :data), detekt rule hardening, Russian MSI l10n, explicit --resource-dir on packageMsi for Compose 1.13, and permanent removal of patchRuntimeCfg(). Why: keep dependencies current, finish Russian MSI strings, harden static analysis, keep custom main.wxs/l10n-*.wxl active under Compose 1.13, and drop the redundant cfg patch workaround. Now: packageVersion, APP_VERSION, CHANGELOG.md, and verified TextTools-1.1.7.msi are 1.1.7 ready for tag/publication."
   - id: screenshot-frame
     title: Screenshot frame blur
     classes:
@@ -38,11 +40,23 @@ features:
     title: Settings file and hotkeys
     classes:
       - app/src/main/kotlin/dev/belyaevad/texttools/app/Main.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/AppDesktopActions.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/AppLifecycle.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/AppVersion.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/AppWindows.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/UiProperties.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/UiSettings.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/UiStorage.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/ui/run/ActionFlow.kt
+      - app/src/main/kotlin/dev/belyaevad/texttools/app/ui/run/OpenRouterPricing.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/ui/run/RunAction.kt
+      - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinClipboardGuard.kt
+      - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinHost.kt
+      - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinHotkeys.kt
+      - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinSecrets.kt
       - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinSession.kt
+      - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinSourceCapture.kt
+      - platform/src/main/kotlin/dev/belyaevad/texttools/platform/win/WinWindowPosition.kt
     notes:
       - "current: Saved hotkeys are registered on the hotkey thread after its message loop is pumping, so they work as soon as the process starts. The settings window shows TextTools and the app version beside Save. ui.properties, the database, the secret files, and windows.properties live in %APPDATA%\\TextTools; user-data migration and settings persistence live in UiSettings.kt, while global chord handling, action orchestration, pricing parsing, and call recording live in ActionFlow.kt and RunAction.kt. A file still in the install folder is copied once when the new folder does not have it. A newer windows.properties left in the install folder is moved across and then removed. A hotkey with no API key opens Settings instead of the action menu. ui.properties with no version, or a lower one, is read with stored values kept and missing keys filled from the factory, then written back as version 1 by moving a finished temp file over the live file. A file that cannot be read is left unchanged. A file already at version 1 is left in place unless a resolved value changed. Unknown keys are kept. The autostart key stays absent until the user saved it or an installed program resolved it."
       - "2026-12-02 digest: from 2026-11-13 to 2026-11-13, 5 lines. Kept: %APPDATA%\\TextTools storage with one-time windows.properties migration, atomic ui.properties rewrite preserving unknown keys, Settings app version display, missing-key Settings redirect, and hotkey registration after loop start. Dropped: old install-folder storage of settings and windows.properties."
@@ -51,6 +65,8 @@ features:
     title: Script settings import
     classes:
       - data/src/main/kotlin/dev/belyaevad/texttools/data/LegacyImport.kt
+      - data/src/main/kotlin/dev/belyaevad/texttools/data/LegacyParsers.kt
+      - data/src/main/kotlin/dev/belyaevad/texttools/data/LegacyText.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/UiSettings.kt
       - app/src/main/kotlin/dev/belyaevad/texttools/app/Main.kt
     notes:

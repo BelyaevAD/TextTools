@@ -22,3 +22,5 @@ sonar-project.properties
 dist/
 reports/
 research_notes/
+TextTools.ini
+.env*

@@ -52,50 +52,85 @@ fun appCard(
             Modifier.fillMaxSize().padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr(Ed.APP_PROC), modifier = Modifier.width(150.dp))
-                AppField(proc, { proc = it }, Modifier.width(200.dp))
-                Text(tr(Ed.APP_TITLE), modifier = Modifier.padding(start = 16.dp).width(150.dp))
-                AppField(titleText, { titleText = it }, Modifier.width(200.dp))
-            }
-            Text(
-                tr(Ed.APP_TITLE_HINT),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 150.dp),
+            AppCardFields(
+                proc = proc,
+                onProc = { proc = it },
+                titleText = titleText,
+                onTitle = { titleText = it },
+                name = name,
+                onName = { name = it },
+                description = description,
+                onDescription = { description = it },
+                hint = hint,
+                onHint = { hint = it },
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr(Ed.FIELD_NAME), modifier = Modifier.width(150.dp))
-                AppField(name, { name = it }, Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr(Ed.APP_DESC), modifier = Modifier.width(150.dp))
-                AppField(description, { description = it }, Modifier.weight(1f))
-            }
-            Text(tr(Ed.APP_HINT))
-            AppField(hint, { hint = it }, Modifier.fillMaxWidth().height(88.dp), singleLine = false)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppPrimaryButton(
-                    text = tr(Ed.SAVE),
-                    onClick = {
-                        val saved = savedApp(proc, titleText, name, description, hint)
-                        if (saved == null) {
-                            notice = procRequired
-                        } else {
-                            onSave(saved)
-                        }
-                    },
-                    modifier = Modifier.width(150.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                )
-                AppSecondaryButton(
-                    text = tr(Ed.CANCEL),
-                    onClick = onCancel,
-                    modifier = Modifier.width(120.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                )
-            }
+            AppCardButtons(
+                onSave = {
+                    val saved = savedApp(proc, titleText, name, description, hint)
+                    if (saved == null) notice = procRequired else onSave(saved)
+                },
+                onCancel = onCancel,
+            )
         }
         notice?.let { text -> noticeWindow(text, tr(Ed.OK)) { notice = null } }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun AppCardFields(
+    proc: String,
+    onProc: (String) -> Unit,
+    titleText: String,
+    onTitle: (String) -> Unit,
+    name: String,
+    onName: (String) -> Unit,
+    description: String,
+    onDescription: (String) -> Unit,
+    hint: String,
+    onHint: (String) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(tr(Ed.APP_PROC), modifier = Modifier.width(150.dp))
+        AppField(proc, onProc, Modifier.width(200.dp))
+        Text(tr(Ed.APP_TITLE), modifier = Modifier.padding(start = 16.dp).width(150.dp))
+        AppField(titleText, onTitle, Modifier.width(200.dp))
+    }
+    Text(
+        tr(Ed.APP_TITLE_HINT),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(start = 150.dp),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(tr(Ed.FIELD_NAME), modifier = Modifier.width(150.dp))
+        AppField(name, onName, Modifier.weight(1f))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(tr(Ed.APP_DESC), modifier = Modifier.width(150.dp))
+        AppField(description, onDescription, Modifier.weight(1f))
+    }
+    Text(tr(Ed.APP_HINT))
+    AppField(hint, onHint, Modifier.fillMaxWidth().height(88.dp), singleLine = false)
+}
+
+@Composable
+private fun AppCardButtons(
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppPrimaryButton(
+            text = tr(Ed.SAVE),
+            onClick = onSave,
+            modifier = Modifier.width(150.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        )
+        AppSecondaryButton(
+            text = tr(Ed.CANCEL),
+            onClick = onCancel,
+            modifier = Modifier.width(120.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        )
     }
 }

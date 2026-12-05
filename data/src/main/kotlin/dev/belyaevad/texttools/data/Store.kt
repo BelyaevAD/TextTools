@@ -12,6 +12,7 @@ import dev.belyaevad.texttools.domain.QuickRefine
 import dev.belyaevad.texttools.domain.trimStored
 
 /** SQLite store. An empty action table is seeded so the hotkey still has a menu. */
+@Suppress("TooManyFunctions") // Cohesive SQLite DAO facade over 9 tables; public methods stay together.
 class TextToolsStore(
     driver: SqlDriver,
 ) {
@@ -277,23 +278,27 @@ class TextToolsStore(
         )
     }
 
-    fun usageEvents(): List<UsageEvent> = db.textToolsQueries.selectUsageEvents().executeAsList().map(::usageEvent)
-
-    private fun usageEvent(row: dev.belyaevad.texttools.data.db.Usage_event): UsageEvent =
-        UsageEvent(
-            id = row.id,
-            atEpochMs = row.at_epoch_ms,
-            kind = row.kind,
-            model = row.model,
-            outcome = row.outcome,
-            inputChars = row.input_chars.toInt(),
-            extraChars = row.extra_chars.toInt(),
-            outputChars = row.output_chars.toInt(),
-            durationMs = row.duration_ms,
-            promptTokens = row.prompt_tokens?.toInt(),
-            completionTokens = row.completion_tokens?.toInt(),
-        )
+    fun usageEvents(): List<UsageEvent> =
+        db.textToolsQueries
+            .selectUsageEvents()
+            .executeAsList()
+            .map(::usageEventRow)
 }
+
+private fun usageEventRow(row: dev.belyaevad.texttools.data.db.Usage_event): UsageEvent =
+    UsageEvent(
+        id = row.id,
+        atEpochMs = row.at_epoch_ms,
+        kind = row.kind,
+        model = row.model,
+        outcome = row.outcome,
+        inputChars = row.input_chars.toInt(),
+        extraChars = row.extra_chars.toInt(),
+        outputChars = row.output_chars.toInt(),
+        durationMs = row.duration_ms,
+        promptTokens = row.prompt_tokens?.toInt(),
+        completionTokens = row.completion_tokens?.toInt(),
+    )
 
 /** One model call measured by monotonic duration. Texts and credentials are not fields. */
 data class UsageEvent(

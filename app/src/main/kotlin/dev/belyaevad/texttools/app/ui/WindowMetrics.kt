@@ -72,14 +72,15 @@ fun bannerCorner(
 private fun bannerArea(
     anchor: ScreenPoint,
     areas: List<WorkArea>,
-): WorkArea {
-    if (areas.isEmpty()) return WorkArea(0, 0, 1280, 720)
-    areas.firstOrNull { it.containsX(anchor.x) && it.containsY(anchor.y) }?.let { return it }
-    val byX = areas.filter { it.containsX(anchor.x) }.minByOrNull { edgeGap(anchor.y, it.top, it.bottom) }
-    if (byX != null) return byX
-    val byY = areas.filter { it.containsY(anchor.y) }.minByOrNull { edgeGap(anchor.x, it.left, it.right) }
-    return byY ?: areas.first()
-}
+): WorkArea =
+    if (areas.isEmpty()) {
+        WorkArea(0, 0, 1280, 720)
+    } else {
+        areas.firstOrNull { it.containsX(anchor.x) && it.containsY(anchor.y) }
+            ?: areas.filter { it.containsX(anchor.x) }.minByOrNull { edgeGap(anchor.y, it.top, it.bottom) }
+            ?: areas.filter { it.containsY(anchor.y) }.minByOrNull { edgeGap(anchor.x, it.left, it.right) }
+            ?: areas.first()
+    }
 
 private fun edgeGap(
     value: Int,

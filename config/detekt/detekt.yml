@@ -2,25 +2,33 @@ style:
   WildcardImport:
     active: true
   MaxLineLength:
-    active: false
+    active: true
+    maxLineLength: 140
+    excludeRawStrings: true
+    excludePackageStatements: true
+    excludeImportStatements: true
   MagicNumber:
     active: false
   ReturnCount:
-    active: false
+    active: true
   LoopWithTooManyJumpStatements:
-    active: false
+    active: true
 complexity:
   CyclomaticComplexMethod:
-    active: false
+    active: true
+  CognitiveComplexMethod:
+    active: true
   LongMethod:
-    active: false
+    active: true
   TooManyFunctions:
-    active: false
+    active: true
 naming:
   MatchingDeclarationName:
     active: false
   FunctionNaming:
-    active: false
+    active: true
+    ignoreAnnotated: ['Composable']
 exceptions:
   TooGenericExceptionCaught:
-    active: false
+    active: true
+    allowedExceptionNameRegex: '$^'

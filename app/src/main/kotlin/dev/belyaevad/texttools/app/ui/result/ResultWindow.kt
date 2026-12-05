@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -38,12 +37,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
@@ -62,7 +55,6 @@ import dev.belyaevad.texttools.app.ui.resultOuterHeight
 import dev.belyaevad.texttools.domain.AppException
 import dev.belyaevad.texttools.domain.ChatMessage
 import dev.belyaevad.texttools.domain.ErrorReason
-import dev.belyaevad.texttools.domain.MdBlock
 import dev.belyaevad.texttools.domain.QuickRefine
 import dev.belyaevad.texttools.domain.Usage
 import dev.belyaevad.texttools.domain.errorHttpStatus
@@ -85,6 +77,8 @@ import texttools.app.generated.resources.result_quick
 import texttools.app.generated.resources.result_refine
 import texttools.app.generated.resources.result_send
 import texttools.app.generated.resources.result_source
+import java.io.IOException
+import java.sql.SQLException
 
 private val Ink = Color(0xFF1B1B1B)
 private val CopyWidth = 130.dp
@@ -149,8 +143,6 @@ fun ResultWindow(
     DisposableEffect(live) {
         onDispose { live.alive = false }
     }
-    val sourceLabel = stringResource(Res.string.result_source)
-    val markupLabel = stringResource(Res.string.result_markup)
     val place =
         rememberPlacement(
             placementId,
@@ -162,7 +154,6 @@ fun ResultWindow(
     LaunchedEffect(anchor) {
         if (anchor != null) windowState.position = WindowPosition(anchor.x.dp, anchor.y.dp)
     }
-
     Window(
         onCloseRequest = onClose,
         title = "TextTools - $title",
@@ -182,56 +173,64 @@ fun ResultWindow(
         if (!place.restored) fitVisibleFrame(windowState.size) { windowState.size = it }
         keepWindowFrame(placementId)
         key(language) {
-            AppTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().padding(10.dp)) {
-                        DocumentPane(live)
-                        if (live.conversation != null && chips.isNotEmpty()) {
-                            QuickRow(
-                                chips = chips,
-                                enabled = !live.busy,
-                                onChip = { chip ->
-                                    launchRefine(
-                                        jobs,
-                                        live,
-                                        model,
-                                        chip.instruction,
-                                        chip.label,
-                                        RefineCall(complete, onDelivered, onRequest),
-                                    )
-                                },
-                            )
-                        }
-                        if (live.conversation != null) {
-                            RefineRow(
-                                draft = live.draft,
-                                busy = live.busy,
-                                onDraft = { live.draft = it },
-                                onSend = {
-                                    launchRefine(jobs, live, model, live.draft, "", RefineCall(complete, onDelivered, onRequest))
-                                },
-                            )
-                        }
-                        live.failure?.let { error ->
-                            Text(
-                                resolveError(error.errorReason(), error.errorHttpStatus()),
-                                color = MaterialTheme.colorScheme.error,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        ActionRow(
-                            toggle = if (live.raw) markupLabel else sourceLabel,
-                            onCopy = { onCopy(live.text) },
-                            onPaste = {
-                                val current = live.text
-                                onClose()
-                                onPaste(current)
-                            },
-                            onToggle = { live.raw = !live.raw },
-                            onClose = onClose,
-                        )
-                    }
+            ResultWindowContent(
+                live = live,
+                chips = chips,
+                onChip = { chip ->
+                    launchRefine(jobs, live, model, chip.instruction, chip.label, RefineCall(complete, onDelivered, onRequest))
+                },
+                onSend = {
+                    launchRefine(jobs, live, model, live.draft, "", RefineCall(complete, onDelivered, onRequest))
+                },
+                onCopy = onCopy,
+                onPaste = onPaste,
+                onClose = onClose,
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun ResultWindowContent(
+    live: ResultLive,
+    chips: List<QuickRefine>,
+    onChip: (QuickRefine) -> Unit,
+    onSend: () -> Unit,
+    onCopy: (String) -> Unit,
+    onPaste: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val sourceLabel = stringResource(Res.string.result_source)
+    val markupLabel = stringResource(Res.string.result_markup)
+    AppTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(10.dp)) {
+                DocumentPane(live)
+                if (live.conversation != null && chips.isNotEmpty()) {
+                    QuickRow(chips = chips, enabled = !live.busy, onChip = onChip)
                 }
+                if (live.conversation != null) {
+                    RefineRow(draft = live.draft, busy = live.busy, onDraft = { live.draft = it }, onSend = onSend)
+                }
+                live.failure?.let { error ->
+                    Text(
+                        resolveError(error.errorReason(), error.errorHttpStatus()),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp,
+                    )
+                }
+                ActionRow(
+                    toggle = if (live.raw) markupLabel else sourceLabel,
+                    onCopy = { onCopy(live.text) },
+                    onPaste = {
+                        val current = live.text
+                        onClose()
+                        onPaste(current)
+                    },
+                    onToggle = { live.raw = !live.raw },
+                    onClose = onClose,
+                )
             }
         }
     }
@@ -256,41 +255,77 @@ internal fun launchRefine(
     call: RefineCall,
 ) {
     val instruction = question.trim()
-    if (instruction.isEmpty()) return
-    val previous = live.conversation ?: return
-    if (live.busy) return
+    val previous = live.conversation
+    if (instruction.isEmpty() || previous == null || live.busy) return
     call.onRequest(instruction.length)
     val messages = trimConversation(previous + ChatMessage(role = "user", content = instruction))
     live.failure = null
     live.busy = true
     jobs.launch {
-        val reply =
-            try {
-                call.complete(model, messages)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (live.alive) live.failure = error
-                null
-            } finally {
-                if (live.alive) live.busy = false
-            }
-        if (reply == null) return@launch
-        val answer = reply.first.trim()
-        if (answer.isEmpty()) {
-            if (live.alive) live.failure = AppException(ErrorReason.EMPTY_RESPONSE)
-            return@launch
+        val reply = executeRefine(live, model, messages, call)
+        if (reply != null) {
+            applyRefineReply(live, previous, model, instruction, label, reply, call)
         }
-        call.onDelivered(
-            RefineDelivery(
-                model = model,
-                instruction = instruction,
-                label = label,
-                text = answer,
-                usage = reply.second,
-            ),
-        )
-        if (!live.alive) return@launch
+    }
+}
+
+private suspend fun executeRefine(
+    live: ResultLive,
+    model: String,
+    messages: List<ChatMessage>,
+    call: RefineCall,
+): Pair<String, Usage?>? =
+    try {
+        call.complete(model, messages)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: IOException) {
+        recordRefineFailure(live, error)
+    } catch (error: SQLException) {
+        recordRefineFailure(live, error)
+    } catch (error: IllegalStateException) {
+        recordRefineFailure(live, error)
+    } catch (error: IllegalArgumentException) {
+        recordRefineFailure(live, error)
+    } catch (error: SecurityException) {
+        recordRefineFailure(live, error)
+    } finally {
+        if (live.alive) live.busy = false
+    }
+
+private fun recordRefineFailure(
+    live: ResultLive,
+    error: Throwable,
+): Nothing? {
+    if (live.alive) live.failure = error
+    return null
+}
+
+@Suppress("LongParameterList")
+private suspend fun applyRefineReply(
+    live: ResultLive,
+    previous: List<ChatMessage>,
+    model: String,
+    instruction: String,
+    label: String,
+    reply: Pair<String, Usage?>,
+    call: RefineCall,
+) {
+    val answer = reply.first.trim()
+    if (answer.isEmpty()) {
+        if (live.alive) live.failure = AppException(ErrorReason.EMPTY_RESPONSE)
+        return
+    }
+    call.onDelivered(
+        RefineDelivery(
+            model = model,
+            instruction = instruction,
+            label = label,
+            text = answer,
+            usage = reply.second,
+        ),
+    )
+    if (live.alive) {
         live.text = answer
         live.conversation =
             previous +
@@ -325,100 +360,6 @@ private fun ColumnScope.DocumentPane(live: ResultLive) {
             adapter = rememberScrollbarAdapter(scroll),
             modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
         )
-    }
-}
-
-@Composable
-private fun MarkdownBlock(block: MdBlock) {
-    when (block) {
-        is MdBlock.Heading ->
-            Text(
-                inlineText(block.text),
-                color = Ink,
-                fontSize = headingSize(block.level),
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
-            )
-        is MdBlock.Paragraph ->
-            Text(
-                inlineText(block.text),
-                color = Ink,
-                fontSize = 14.sp,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-            )
-        is MdBlock.ListBlock -> MarkdownList(block)
-        is MdBlock.Table -> MarkdownTable(block)
-        is MdBlock.Code ->
-            Text(
-                block.text,
-                color = Ink,
-                fontSize = 13.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(8.dp),
-            )
-    }
-}
-
-private fun headingSize(level: Int) =
-    when (level) {
-        1 -> 20.sp
-        2 -> 18.sp
-        3 -> 16.sp
-        else -> 14.sp
-    }
-
-@Composable
-private fun MarkdownList(block: MdBlock.ListBlock) {
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp, bottom = 2.dp)) {
-        block.items.forEachIndexed { index, item ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
-                Text(
-                    if (block.ordered) "${block.start + index}." else "•",
-                    color = Ink,
-                    fontSize = 14.sp,
-                    modifier = Modifier.widthIn(min = 24.dp),
-                )
-                Text(inlineText(item), color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MarkdownTable(block: MdBlock.Table) {
-    val columns = maxOf(block.header.size, block.rows.maxOfOrNull { it.size } ?: 0)
-    if (columns == 0) return
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        TableCells(block.header, columns, header = true)
-        block.rows.forEach { row -> TableCells(row, columns, header = false) }
-    }
-}
-
-@Composable
-private fun TableCells(
-    cells: List<String>,
-    columns: Int,
-    header: Boolean,
-) {
-    Row(Modifier.fillMaxWidth().background(if (header) MaterialTheme.colorScheme.surfaceVariant else Color.White)) {
-        for (index in 0 until columns) {
-            Text(
-                inlineText(cells.getOrElse(index) { "" }),
-                color = Ink,
-                fontSize = 14.sp,
-                fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-            )
-        }
     }
 }
 
@@ -526,95 +467,6 @@ private fun ResultButton(
     )
 }
 
-@Composable
-private fun inlineText(source: String): AnnotatedString {
-    val out = AnnotatedString.Builder()
-    out.appendInline(source)
-    return out.toAnnotatedString()
-}
-
-@Composable
-private fun AnnotatedString.Builder.appendInline(source: String) {
-    var index = 0
-    while (index < source.length) {
-        val mark = markAt(source, index)
-        if (mark == null) {
-            append(source[index])
-            index += 1
-            continue
-        }
-        when (mark.kind) {
-            InlineKind.Code ->
-                withStyle(
-                    SpanStyle(
-                        fontFamily = FontFamily.Monospace,
-                        background = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                ) {
-                    append(mark.body)
-                }
-            InlineKind.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendInline(mark.body) }
-            InlineKind.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendInline(mark.body) }
-            InlineKind.Link -> appendInline(mark.body)
-        }
-        index = mark.next
-    }
-}
-
-internal fun markAt(
-    source: String,
-    index: Int,
-): InlineMark? {
-    val code = delimited(source, index, "`", "`")
-    if (code != null) return InlineMark(InlineKind.Code, code.first, code.second)
-    val bold = emphasis(source, index, "**")
-    if (bold != null) return InlineMark(InlineKind.Bold, bold.first, bold.second)
-    val link = linkAt(source, index)
-    if (link != null) return link
-    if (source.startsWith("*", index)) {
-        val italic = emphasis(source, index, "*")
-        if (italic != null && !source.startsWith("*", italic.second)) {
-            return InlineMark(InlineKind.Italic, italic.first, italic.second)
-        }
-    }
-    return null
-}
-
-private fun delimited(
-    source: String,
-    index: Int,
-    open: String,
-    close: String,
-): Pair<String, Int>? {
-    if (!source.startsWith(open, index)) return null
-    val start = index + open.length
-    val end = source.indexOf(close, start)
-    if (end <= start) return null
-    return source.substring(start, end) to (end + close.length)
-}
-
-/** A pair of marks counts only when the text inside touches both marks, so `2 * 3 * 4` stays text. */
-private fun emphasis(
-    source: String,
-    index: Int,
-    mark: String,
-): Pair<String, Int>? =
-    delimited(source, index, mark, mark)?.takeIf { (body, _) ->
-        !body.first().isWhitespace() && !body.last().isWhitespace()
-    }
-
-private fun linkAt(
-    source: String,
-    index: Int,
-): InlineMark? {
-    if (!source.startsWith("[", index)) return null
-    val labelEnd = source.indexOf("](", index + 1)
-    if (labelEnd <= index + 1) return null
-    val urlEnd = source.indexOf(')', labelEnd + 2)
-    if (urlEnd <= labelEnd + 2) return null
-    return InlineMark(InlineKind.Link, source.substring(index + 1, labelEnd), urlEnd + 1)
-}
-
 internal class ResultLive(
     text: String,
     conversation: List<ChatMessage>?,
@@ -629,17 +481,4 @@ internal class ResultLive(
 
     @Volatile
     var alive: Boolean = true
-}
-
-internal class InlineMark(
-    val kind: InlineKind,
-    val body: String,
-    val next: Int,
-)
-
-internal enum class InlineKind {
-    Code,
-    Bold,
-    Italic,
-    Link,
 }

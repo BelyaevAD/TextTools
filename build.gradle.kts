@@ -17,17 +17,15 @@ subprojects {
         google()
     }
 
-    // ktlint-gradle 12.1.2 lints SQLDelight output under data/build even with a src-only filter.
-    if (name != "data") {
-        apply(plugin = "org.jlleitschuh.gradle.ktlint")
-    }
+    apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "dev.detekt")
 
-    if (name != "data") {
-        extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
-            version.set("1.5.0")
-            filter {
-                include("**/src/**")
+    val buildDirPath = layout.buildDirectory.asFile.get().toPath()
+    extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+        version.set("1.8.0")
+        filter {
+            exclude { element ->
+                element.file.toPath().startsWith(buildDirPath)
             }
         }
     }

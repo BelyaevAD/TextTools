@@ -1,5 +1,6 @@
 package dev.belyaevad.texttools.domain
 
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Where a finished result should land. */
@@ -25,15 +26,42 @@ class ActionRunner(
         val chosen = action.model ?: settings.defaultModel
         val system = buildInstruction(action, languages, sourceHint)
         val user = buildUserContent(action, selection, customText)
-        val (raw, usage) =
-            try {
-                model(chosen, listOf(ChatMessage("system", system), ChatMessage("user", user)))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                return RunOutcome.Failed(error.errorReason(), error.message ?: "request failed", error.errorHttpStatus())
-            }
-        val text = raw.trim()
+        val outcome = callModel(chosen, system, user)
+        val failed = outcome.exceptionOrNull()
+        return if (failed != null) {
+            RunOutcome.Failed(failed.errorReason(), failed.message ?: "request failed", failed.errorHttpStatus())
+        } else {
+            val (raw, usage) = outcome.getOrThrow()
+            deliverOutcome(action, chosen, system, user, raw.trim(), usage, forceWindow)
+        }
+    }
+
+    private suspend fun callModel(
+        chosen: String,
+        system: String,
+        user: String,
+    ): Result<Pair<String, Usage?>> =
+        try {
+            Result.success(model(chosen, listOf(ChatMessage("system", system), ChatMessage("user", user))))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            Result.failure(error)
+        } catch (error: IllegalStateException) {
+            Result.failure(error)
+        } catch (error: IllegalArgumentException) {
+            Result.failure(error)
+        }
+
+    private suspend fun deliverOutcome(
+        action: Action,
+        chosen: String,
+        system: String,
+        user: String,
+        text: String,
+        usage: Usage?,
+        forceWindow: Boolean,
+    ): RunOutcome {
         if (text.isEmpty()) {
             return RunOutcome.Failed(ErrorReason.EMPTY_RESPONSE, "empty response")
         }

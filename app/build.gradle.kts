@@ -33,7 +33,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "TextTools"
-            packageVersion = "1.1.6"
+            packageVersion = "1.1.7"
             description = "TextTools"
             vendor = "BelyaevAD"
             modules("java.sql", "java.net.http", "java.management", "jdk.unsupported")
@@ -83,7 +83,13 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
     // light.exe in the WiX directory is replaced in doFirst. WiX 3 cannot link every
     // culture in one invocation (LGHT0100); the shim builds one MSI per culture.
     dependsOn("prepareLightShim")
+    val windowsPackaging = rootProject.layout.projectDirectory.dir("packaging/windows")
+    val wixResourcesDir = layout.buildDirectory.dir("wix-resources")
+    // Compose 1.13 runs packageMsi with --app-image, so AbstractJPackageTask omits --resource-dir.
+    // Pass a clean resource directory containing main.wxs and l10n-*.wxl directly to jpackage.
     freeArgs.addAll(
+        "--resource-dir",
+        wixResourcesDir.get().asFile.absolutePath,
         "--win-shortcut-prompt",
         "--license-file",
         rootProject.file("LICENSE").absolutePath,
@@ -94,20 +100,6 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
         "--win-update-url",
         "https://github.com/BelyaevAD/TextTools/releases",
     )
-    // Compose 1.12 deletes compose/tmp/resources inside the task, after doFirst.
-    // jpackage reads that directory as --resource-dir, so main.wxs has to be put back
-    // before the tool starts. appResourcesDir is the app's own resources folder, not this one.
-    val windowsPackaging = rootProject.layout.projectDirectory.dir("packaging/windows")
-    val resourcesDir = layout.buildDirectory.dir("compose/tmp/resources")
-    val stop =
-        object {
-            @Volatile var value: Boolean = false
-
-            @Volatile var placed: Boolean = false
-
-            @Volatile var firstFailure: Throwable? = null
-        }
-    val jpackageTask = this
     doFirst {
         val wixDir = wixToolsetDir.get().asFile
         val realLight = wixDir.resolve("light-wix.exe")
@@ -131,73 +123,17 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
             .resolve("light-multilang.ps1")
             .copyTo(wixDir.resolve("light-multilang.ps1"), overwrite = true)
         val sourceDir = windowsPackaging.asFile
-        val destDir = resourcesDir.get().asFile
-
-        // shortcut: patches app.runtime into the cfg by scanning %TEMP%, may be redundant; drop after a launch test of the installed MSI.
-        fun patchRuntimeCfg() {
-            val candidates = mutableListOf<File>()
-            File(System.getProperty("java.io.tmpdir"))
-                .listFiles()
-                ?.forEach { dir ->
-                    if (dir.name.startsWith("jdk.jpackage")) {
-                        candidates.add(File(dir, "images/win-msi.image/TextTools/app/TextTools.cfg"))
-                    }
-                }
-            candidates.add(
-                layout.buildDirectory
-                    .get()
-                    .asFile
-                    .resolve("compose/binaries/main/app/TextTools/app/TextTools.cfg"),
-            )
-            for (cfg in candidates) {
-                if (!cfg.isFile) continue
-                val text = cfg.readText()
-                if (text.contains("app.runtime=")) continue
-                val patched = text.replaceFirst("[Application]", "[Application]\r\napp.runtime=\$APPDIR\\..\\runtime")
-                if (patched != text) cfg.writeText(patched)
-            }
-        }
-        Thread {
-            val deadline = System.currentTimeMillis() + 180_000
-            try {
-                Thread.sleep(500)
-            } catch (_: InterruptedException) {
-                return@Thread
-            }
-            // state.executed is true once the task has finished, also when it failed (doLast is skipped then).
-            while (!stop.value && !jpackageTask.state.executed && System.currentTimeMillis() < deadline) {
-                try {
-                    patchRuntimeCfg()
-                    if (destDir.isDirectory) {
-                        sourceDir
-                            .listFiles()
-                            ?.filter { it.isFile && (it.name == "main.wxs" || it.extension.equals("wxl", true)) }
-                            ?.forEach { file ->
-                                val target = destDir.resolve(file.name)
-                                if (!target.isFile) file.copyTo(target, overwrite = true)
-                                if (file.name == "main.wxs" && target.isFile) stop.placed = true
-                            }
-                    }
-                } catch (e: Exception) {
-                    if (stop.firstFailure == null) stop.firstFailure = e
-                }
-                try {
-                    Thread.sleep(20)
-                } catch (_: InterruptedException) {
-                    break
-                }
-            }
-        }.apply {
-            isDaemon = true
-            name = "texttools-msi-wxs"
-            start()
-        }
+        val destDir = wixResourcesDir.get().asFile
+        destDir.deleteRecursively()
+        destDir.mkdirs()
+        sourceDir
+            .listFiles()
+            ?.filter { it.isFile && (it.name == "main.wxs" || it.extension.equals("wxl", true)) }
+            ?.forEach { file -> file.copyTo(destDir.resolve(file.name), overwrite = true) }
+        check(destDir.resolve("main.wxs").isFile) { "main.wxs was not copied to $destDir" }
     }
     doLast {
-        stop.value = true
-        val cause = stop.firstFailure?.let { " First copy failure: ${it.javaClass.name}: ${it.message}" }.orEmpty()
-        check(stop.placed) { "main.wxs was never placed in the jpackage resource dir: this MSI uses the stock template.$cause" }
-        // placed only proves the copy; the script proves the MSI really has the JpKeepUser* actions.
+        // check-msi.ps1 proves the MSI really has the JpKeepUser* actions from main.wxs.
         val msi =
             destinationDir
                 .get()

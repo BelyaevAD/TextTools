@@ -8,6 +8,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 
 /**
  * OpenRouter model list used as the price catalogue.
@@ -29,10 +30,17 @@ class PriceCatalogue(
         force: Boolean = false,
     ): Boolean {
         val cached = store.prices()
-        if (!force && fresh(cached, nowMillis)) return true
-        val body = downloaded(proxy, proxyOn) ?: return cached != null
-        store.savePrices(PriceCache(body, nowMillis))
-        return true
+        return if (!force && fresh(cached, nowMillis)) {
+            true
+        } else {
+            val body = downloaded(proxy, proxyOn)
+            if (body != null) {
+                store.savePrices(PriceCache(body, nowMillis))
+                true
+            } else {
+                cached != null
+            }
+        }
     }
 
     private suspend fun downloaded(
@@ -50,7 +58,11 @@ class PriceCatalogue(
             }
         } catch (cancelled: CancellationException) {
             if (cancelled is TimeoutCancellationException) null else throw cancelled
-        } catch (_: Exception) {
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
             null
         }
     }

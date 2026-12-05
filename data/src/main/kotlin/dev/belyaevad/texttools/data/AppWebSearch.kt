@@ -10,6 +10,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 
 /** Looks up an executable on the public web. A failure returns an empty note, not an error. */
 class AppWebSearch(
@@ -49,7 +50,11 @@ class AppWebSearch(
             ""
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (_: IOException) {
+            ""
+        } catch (_: IllegalArgumentException) {
+            ""
+        } catch (_: IllegalStateException) {
             ""
         }
     }

@@ -67,9 +67,7 @@ fun actionMenu(
     val heldKeys = remember { mutableSetOf<Key>() }
     val firstButton = remember { FocusRequester() }
     LaunchedEffect(actions.isNotEmpty()) {
-        if (actions.isNotEmpty()) {
-            firstButton.requestFocus()
-        }
+        if (actions.isNotEmpty()) firstButton.requestFocus()
     }
     Column(
         modifier =
@@ -83,70 +81,82 @@ fun actionMenu(
                         fieldFocused = fieldFocused,
                         actions = actions,
                         instruction = instruction.value,
-                        keys =
-                            MenuKeyActions(
-                                onShift = { shiftHeld = it },
-                                onRun = onRun,
-                                dismiss = dismiss,
-                            ),
+                        keys = MenuKeyActions({ shiftHeld = it }, onRun, dismiss),
                     )
                 }.padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(GridGap),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(Res.string.menu_instruction),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-            )
-            AppField(
-                value = instruction.value,
-                onValueChange = { instruction.value = it },
-                singleLine = true,
-                modifier = Modifier.weight(1f).onFocusChanged { fieldFocused = it.isFocused },
-            )
-        }
-        actions.chunked(3).forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(GridGap)) {
-                row.forEachIndexed { column, action ->
-                    val focus =
-                        if (rowIndex == 0 && column == 0) {
-                            Modifier.focusRequester(firstButton)
-                        } else {
-                            Modifier
-                        }
-                    MenuButton(
-                        action = action,
-                        modifier = Modifier.width(ButtonWidth).height(ButtonHeight).then(focus),
-                        onClick = { onRun(action, instruction.value.trim(), shiftHeld) },
-                    )
-                }
+        MenuInstructionRow(instruction, onFocusChanged = { fieldFocused = it })
+        MenuActionGrid(actions, firstButton) { action -> onRun(action, instruction.value.trim(), shiftHeld) }
+        MenuFooterRow(openEditor)
+    }
+}
+
+@Composable
+private fun MenuInstructionRow(
+    instruction: MutableState<String>,
+    onFocusChanged: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(Res.string.menu_instruction),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+        )
+        AppField(
+            value = instruction.value,
+            onValueChange = { instruction.value = it },
+            singleLine = true,
+            modifier = Modifier.weight(1f).onFocusChanged { onFocusChanged(it.isFocused) },
+        )
+    }
+}
+
+@Composable
+private fun MenuActionGrid(
+    actions: List<Action>,
+    firstButton: FocusRequester,
+    onActionClick: (Action) -> Unit,
+) {
+    actions.chunked(3).forEachIndexed { rowIndex, row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(GridGap)) {
+            row.forEachIndexed { column, action ->
+                val focus = if (rowIndex == 0 && column == 0) Modifier.focusRequester(firstButton) else Modifier
+                MenuButton(
+                    action = action,
+                    modifier = Modifier.width(ButtonWidth).height(ButtonHeight).then(focus),
+                    onClick = { onActionClick(action) },
+                )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(Res.string.menu_hint),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.weight(1f),
-            )
-            AppSecondaryButton(
-                text = stringResource(Res.string.menu_editor),
-                onClick = openEditor,
-                modifier = Modifier.width(ButtonWidth).height(EditorHeight),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                fontSize = 12.sp,
-            )
-        }
+    }
+}
+
+@Composable
+private fun MenuFooterRow(openEditor: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(Res.string.menu_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        AppSecondaryButton(
+            text = stringResource(Res.string.menu_editor),
+            onClick = openEditor,
+            modifier = Modifier.width(ButtonWidth).height(EditorHeight),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            fontSize = 12.sp,
+        )
     }
 }
 
@@ -178,38 +188,54 @@ private fun onMenuKey(
     actions: List<Action>,
     instruction: String,
     keys: MenuKeyActions,
+): Boolean =
+    when (event.type) {
+        KeyEventType.KeyUp -> {
+            held.remove(event.key)
+            if (event.isShiftKey()) keys.onShift(false)
+            false
+        }
+
+        KeyEventType.KeyDown -> {
+            handleMenuKeyDown(event, held, fieldFocused, actions, instruction, keys)
+        }
+
+        else -> {
+            false
+        }
+    }
+
+private fun handleMenuKeyDown(
+    event: KeyEvent,
+    held: MutableSet<Key>,
+    fieldFocused: Boolean,
+    actions: List<Action>,
+    instruction: String,
+    keys: MenuKeyActions,
 ): Boolean {
-    if (event.type == KeyEventType.KeyUp) {
-        held.remove(event.key)
-        if (event.isShiftKey()) {
-            keys.onShift(false)
-        }
-        return false
-    }
-    if (event.type != KeyEventType.KeyDown) {
-        return false
-    }
     val firstPress = held.add(event.key)
-    if (event.isShiftKey()) {
-        keys.onShift(true)
-        return false
-    }
-    if (event.key == Key.Escape) {
-        if (firstPress) {
-            keys.dismiss()
+    val typed = shortcut(event.key)
+    val matched = if (typed != null && !fieldFocused) actions.firstOrNull { it.menuKey.matchesShortcut(typed) } else null
+    return when {
+        event.isShiftKey() -> {
+            keys.onShift(true)
+            false
         }
-        return true
+
+        event.key == Key.Escape -> {
+            if (firstPress) keys.dismiss()
+            true
+        }
+
+        matched != null -> {
+            if (firstPress) keys.onRun(matched, instruction.trim(), event.isShiftPressed)
+            true
+        }
+
+        else -> {
+            false
+        }
     }
-    val typed = shortcut(event.key) ?: return false
-    if (fieldFocused) {
-        return false
-    }
-    val action = actions.firstOrNull { it.menuKey.matchesShortcut(typed) } ?: return false
-    if (!firstPress) {
-        return true
-    }
-    keys.onRun(action, instruction.trim(), event.isShiftPressed)
-    return true
 }
 
 private fun Action.buttonLabel(): String {
@@ -232,23 +258,34 @@ private fun String?.matchesShortcut(shortcut: String): Boolean = this?.trim()?.e
 
 private fun KeyEvent.isShiftKey(): Boolean = key == Key.ShiftLeft || key == Key.ShiftRight
 
-private fun shortcut(key: Key): String? =
-    when (key) {
-        Key.One, Key.NumPad1 -> "1"
-        Key.Two, Key.NumPad2 -> "2"
-        Key.Three, Key.NumPad3 -> "3"
-        Key.Four, Key.NumPad4 -> "4"
-        Key.Five, Key.NumPad5 -> "5"
-        Key.Six, Key.NumPad6 -> "6"
-        Key.Seven, Key.NumPad7 -> "7"
-        Key.Eight, Key.NumPad8 -> "8"
-        Key.Nine, Key.NumPad9 -> "9"
-        Key.Zero, Key.NumPad0 -> "0"
-        Key.Q -> "q"
-        Key.W -> "w"
-        Key.E -> "e"
-        Key.R -> "r"
-        Key.T -> "t"
-        Key.Y -> "y"
-        else -> null
-    }
+private val SHORTCUT_KEYS: Map<Key, String> =
+    mapOf(
+        Key.One to "1",
+        Key.NumPad1 to "1",
+        Key.Two to "2",
+        Key.NumPad2 to "2",
+        Key.Three to "3",
+        Key.NumPad3 to "3",
+        Key.Four to "4",
+        Key.NumPad4 to "4",
+        Key.Five to "5",
+        Key.NumPad5 to "5",
+        Key.Six to "6",
+        Key.NumPad6 to "6",
+        Key.Seven to "7",
+        Key.NumPad7 to "7",
+        Key.Eight to "8",
+        Key.NumPad8 to "8",
+        Key.Nine to "9",
+        Key.NumPad9 to "9",
+        Key.Zero to "0",
+        Key.NumPad0 to "0",
+        Key.Q to "q",
+        Key.W to "w",
+        Key.E to "e",
+        Key.R to "r",
+        Key.T to "t",
+        Key.Y to "y",
+    )
+
+private fun shortcut(key: Key): String? = SHORTCUT_KEYS[key]
