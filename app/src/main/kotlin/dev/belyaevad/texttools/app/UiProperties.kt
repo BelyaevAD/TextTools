@@ -84,18 +84,11 @@ internal fun currentUiProperties(
     return props
 }
 
-/** Writes [props] beside [file] and then moves that file into place. A live file that cannot be read is left as it is. */
+/** Writes [props] beside [file] and then moves that file into place. */
 internal fun writeUiFile(
     file: Path,
     props: Properties,
 ) {
-    if (Files.isRegularFile(file)) {
-        try {
-            Files.newBufferedReader(file, Charsets.UTF_8).use { reader -> Properties().load(reader) }
-        } catch (_: IOException) {
-            return
-        }
-    }
     val tmp = file.resolveSibling("${file.fileName}.tmp")
     try {
         file.parent?.let { Files.createDirectories(it) }
@@ -139,6 +132,8 @@ internal fun readUi(
             Files.newBufferedReader(file, StandardCharsets.UTF_8).use { props.load(it) }
         } catch (_: IOException) {
             failed = true
+        } catch (_: IllegalArgumentException) {
+            failed = true
         }
     }
     val stored = if (props.containsKey("autostart")) props.getProperty("autostart") else null
@@ -157,11 +152,7 @@ internal fun writeUiSettings(
     val previous = Properties()
     val file = dataDir.resolve(UI_FILE)
     if (Files.isRegularFile(file)) {
-        try {
-            Files.newBufferedReader(file, StandardCharsets.UTF_8).use { previous.load(it) }
-        } catch (_: IOException) {
-            return
-        }
+        Files.newBufferedReader(file, StandardCharsets.UTF_8).use { previous.load(it) }
     }
     val props = currentUiProperties(previous, settings, persistAutostart)
     Files.createDirectories(dataDir)

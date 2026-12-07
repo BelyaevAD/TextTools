@@ -115,8 +115,9 @@ class LlmClient(
         url: String,
         apiKey: String,
         body: String?,
-    ): HttpResponse =
-        try {
+    ): HttpResponse {
+        requireUsableApiKey(apiKey)
+        return try {
             if (body == null) {
                 client.get(url) { header("Authorization", "Bearer $apiKey") }
             } else {
@@ -132,8 +133,17 @@ class LlmClient(
                 ?: AppException(ErrorReason.PROVIDER_UNAVAILABLE, cause = e)
         } catch (e: IllegalArgumentException) {
             // OkHttp refuses a host both parsers accepted ("Invalid URL host: ..."); that text holds the address.
-            throw if (e is AppException || e is IllegalHeaderValueException) e else AppException(ErrorReason.INVALID_URL)
+            throw when (e) {
+                is AppException -> e
+                is IllegalHeaderValueException -> AppException(ErrorReason.UNAUTHORIZED)
+                else -> AppException(ErrorReason.INVALID_URL)
+            }
         }
+    }
+
+    private fun requireUsableApiKey(apiKey: String) {
+        if (apiKey.any { it.code !in 0x21..0x7E }) throw AppException(ErrorReason.UNAUTHORIZED)
+    }
 
     /** Empty or non-JSON text is an empty reply; the text itself never goes into the error. */
     private fun replyRoot(text: String): JsonObject =

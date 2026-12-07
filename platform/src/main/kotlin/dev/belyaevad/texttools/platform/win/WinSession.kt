@@ -53,6 +53,7 @@ class ForegroundWatch {
 
     /** The window that should receive Ctrl+C: the live one, or the last remembered. */
     fun sourceNow(): HWND? {
+        if (!windowsHost()) return null
         val live = User32.INSTANCE.GetForegroundWindow()
         return if (live != null && !isOwnProcess(live) && !isShellWindow(live)) live else source
     }
@@ -62,14 +63,15 @@ class ForegroundWatch {
 }
 
 /** Clipboard bound to the remembered source window. The window handle stays inside this module. */
-fun windowsClipboard(watch: ForegroundWatch): ClipIo = AwtClip { watch.sourceNow() }
+fun windowsClipboard(watch: ForegroundWatch): ClipIo = AwtClip(focus = { watch.sourceNow() })
 
 /** Clipboard and synthetic Ctrl+C / Ctrl+V for the focused window. */
 internal class AwtClip(
     private val focus: () -> HWND?,
+    private val onWindows: Boolean = windowsHost(),
 ) : ClipIo {
-    private val clipboard = Toolkit.getDefaultToolkit().systemClipboard
-    private val robot = Robot()
+    private val clipboard by lazy { Toolkit.getDefaultToolkit().systemClipboard }
+    private val robot: Robot by lazy { Robot() }
 
     @Volatile
     private var target: HWND? = null
@@ -113,14 +115,14 @@ internal class AwtClip(
     }
 
     override fun sendCopy() {
-        if (!windowsHost()) return
+        if (!onWindows) return
         waitForModifiersUp()
         target = focus()
         sendCtrlChord(robot, KeyEvent.VK_C)
     }
 
     override fun sendPaste() {
-        if (!windowsHost()) return
+        if (!onWindows) return
         Thread.sleep(PASTE_AFTER_WRITE_MILLIS) // let clipboard watchers release the update before Ctrl+V
         sendCtrlChord(robot, KeyEvent.VK_V)
     }
@@ -132,37 +134,44 @@ internal class AwtClip(
     override fun hasCapturedSource(): Boolean = target != null
 
     override fun activateSource(): Boolean {
-        val hwnd = if (windowsHost()) target ?: focus() else null
-        val user32 = User32.INSTANCE
-        if (hwnd != null && shouldRestoreWindow(isIconic(hwnd))) user32.ShowWindow(hwnd, SW_RESTORE)
-        if (hwnd == null || !user32.SetForegroundWindow(hwnd)) return false
-        val deadline = System.currentTimeMillis() + ACTIVATE_WAIT_MILLIS
-        var active = false
-        while (!active && System.currentTimeMillis() < deadline) {
-            active = sameWindow(user32.GetForegroundWindow(), hwnd)
-            if (!active) Thread.sleep(ACTIVATE_POLL_MILLIS)
-        }
-        if (active) Thread.sleep(PASTE_SETTLE_MILLIS)
-        return active
+        val hwnd = if (onWindows) target ?: focus() else null
+        return hwnd != null && activateWindow(hwnd)
     }
 
     override fun canAcceptText(): Boolean {
-        val hwnd = target ?: focus()
+        val hwnd = if (onWindows) target ?: focus() else null
         return hwnd != null && (caretScreenPoint(hwnd) != null || focusedInputAcceptsText(hwnd))
     }
 
-    override fun hasImageOrFiles(): Boolean = clipboardHasImageOrFiles()
+    override fun hasImageOrFiles(): Boolean = onWindows && clipboardHasImageOrFiles()
 
     override fun elevatedForeign(): Boolean {
-        val hwnd = if (windowsHost()) target ?: focus() else null
-        val pid = IntByReference()
-        if (hwnd != null) User32.INSTANCE.GetWindowThreadProcessId(hwnd, pid)
-        val own = Kernel32.INSTANCE.GetCurrentProcessId()
-        return hwnd != null &&
-            pid.value != 0 &&
-            pid.value != own &&
-            blocksPaste(sameProcess = false, elevated = elevationOf(pid.value))
+        val hwnd = if (onWindows) target ?: focus() else null
+        return hwnd != null && isElevatedForeignWindow(hwnd)
     }
+}
+
+private fun activateWindow(hwnd: HWND): Boolean {
+    val user32 = User32.INSTANCE
+    if (shouldRestoreWindow(isIconic(hwnd))) user32.ShowWindow(hwnd, SW_RESTORE)
+    if (!user32.SetForegroundWindow(hwnd)) return false
+    val deadline = System.currentTimeMillis() + ACTIVATE_WAIT_MILLIS
+    var active = false
+    while (!active && System.currentTimeMillis() < deadline) {
+        active = sameWindow(user32.GetForegroundWindow(), hwnd)
+        if (!active) Thread.sleep(ACTIVATE_POLL_MILLIS)
+    }
+    if (active) Thread.sleep(PASTE_SETTLE_MILLIS)
+    return active
+}
+
+private fun isElevatedForeignWindow(hwnd: HWND): Boolean {
+    val pid = IntByReference()
+    User32.INSTANCE.GetWindowThreadProcessId(hwnd, pid)
+    val own = Kernel32.INSTANCE.GetCurrentProcessId()
+    return pid.value != 0 &&
+        pid.value != own &&
+        blocksPaste(sameProcess = false, elevated = elevationOf(pid.value))
 }
 
 private fun waitForModifiersUp() {

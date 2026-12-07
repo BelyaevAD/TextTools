@@ -78,6 +78,7 @@ private fun readTokenElevation(process: WinNT.HANDLE): Boolean? {
 }
 
 internal fun clipboardHasImageOrFiles(): Boolean {
+    if (!windowsHost()) return false
     val formats =
         intArrayOf(
             CF_BITMAP,

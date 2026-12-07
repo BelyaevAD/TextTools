@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.process.ExecOperations
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import javax.inject.Inject
@@ -33,7 +34,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "TextTools"
-            packageVersion = "1.1.7"
+            packageVersion = "1.1.8"
             description = "TextTools"
             vendor = "BelyaevAD"
             modules("java.sql", "java.net.http", "java.management", "jdk.unsupported")
@@ -84,6 +85,8 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
     // culture in one invocation (LGHT0100); the shim builds one MSI per culture.
     dependsOn("prepareLightShim")
     val windowsPackaging = rootProject.layout.projectDirectory.dir("packaging/windows")
+    inputs.dir(windowsPackaging).withPropertyName("windowsPackaging").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.buildDirectory.dir("wix-shim")).withPropertyName("wixShim").withPathSensitivity(PathSensitivity.RELATIVE)
     val wixResourcesDir = layout.buildDirectory.dir("wix-resources")
     // Compose 1.13 runs packageMsi with --app-image, so AbstractJPackageTask omits --resource-dir.
     // Pass a clean resource directory containing main.wxs and l10n-*.wxl directly to jpackage.

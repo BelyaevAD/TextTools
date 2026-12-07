@@ -481,7 +481,6 @@ internal suspend fun rememberDelivery(
 ) {
     try {
         withContext(Dispatchers.IO) {
-            graph.catalogue.refresh(graph.store, settings.proxy, settings.proxyOn)
             val at = System.currentTimeMillis()
             val name = if (delivery.label.isBlank()) shown.title else "${shown.title} (${delivery.label})"
             recordRunResult(

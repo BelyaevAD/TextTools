@@ -165,11 +165,22 @@ internal object WindowFrames {
     }
 
     private fun reload() {
-        if (!Files.isRegularFile(file)) return
-        try {
-            Files.newBufferedReader(file, StandardCharsets.UTF_8).use { reader -> props.load(reader) }
-        } catch (_: IOException) {
-            // An unreadable frame file leaves the default window position.
+        props.clear()
+        props.putAll(loadWindowProperties(file))
+    }
+}
+
+internal fun loadWindowProperties(file: Path): Properties {
+    if (!Files.isRegularFile(file)) return Properties()
+    return try {
+        Properties().apply {
+            Files.newBufferedReader(file, StandardCharsets.UTF_8).use { reader -> load(reader) }
         }
+    } catch (_: IOException) {
+        // An unreadable frame file leaves the default window position.
+        Properties()
+    } catch (_: IllegalArgumentException) {
+        // A malformed frame file leaves the default window position.
+        Properties()
     }
 }

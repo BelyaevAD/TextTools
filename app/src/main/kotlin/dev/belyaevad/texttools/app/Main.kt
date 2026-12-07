@@ -195,7 +195,6 @@ private fun ApplicationScope.textToolsContent(
     val language = uiLanguage.value
     val scope = rememberCoroutineScope()
     val state = remember { TrayShellState(slot.value, startupNote) }
-    val refineChars = remember { intArrayOf(0) }
     val trayState = rememberTrayState()
     val flashedText = state.flashed?.let { resolve(it) }
     val runJob = remember { AtomicReference<Job?>() }
@@ -237,7 +236,6 @@ private fun ApplicationScope.textToolsContent(
         slot = slot,
         settings = state.settings,
         actions = buildWindowActions(graph, slot, sentryFile, uiLanguage, scope, state, runs),
-        refineChars = refineChars,
         language = language,
     )
 }

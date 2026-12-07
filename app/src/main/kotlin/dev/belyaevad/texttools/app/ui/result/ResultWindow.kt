@@ -262,9 +262,13 @@ internal fun launchRefine(
     live.failure = null
     live.busy = true
     jobs.launch {
-        val reply = executeRefine(live, model, messages, call)
-        if (reply != null) {
-            applyRefineReply(live, previous, model, instruction, label, reply, call)
+        try {
+            val reply = executeRefine(live, model, messages, call)
+            if (reply != null) {
+                applyRefineReply(live, previous, model, instruction, label, reply, call)
+            }
+        } finally {
+            if (live.alive) live.busy = false
         }
     }
 }
@@ -289,8 +293,6 @@ private suspend fun executeRefine(
         recordRefineFailure(live, error)
     } catch (error: SecurityException) {
         recordRefineFailure(live, error)
-    } finally {
-        if (live.alive) live.busy = false
     }
 
 private fun recordRefineFailure(
@@ -316,6 +318,14 @@ private suspend fun applyRefineReply(
         if (live.alive) live.failure = AppException(ErrorReason.EMPTY_RESPONSE)
         return
     }
+    if (live.alive) {
+        live.text = answer
+        live.conversation =
+            previous +
+            ChatMessage(role = "user", content = instruction) +
+            ChatMessage(role = "assistant", content = answer)
+        live.draft = ""
+    }
     call.onDelivered(
         RefineDelivery(
             model = model,
@@ -325,14 +335,6 @@ private suspend fun applyRefineReply(
             usage = reply.second,
         ),
     )
-    if (live.alive) {
-        live.text = answer
-        live.conversation =
-            previous +
-            ChatMessage(role = "user", content = instruction) +
-            ChatMessage(role = "assistant", content = answer)
-        live.draft = ""
-    }
 }
 
 @Composable

@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The Run command is checked as text. This test does not write the registry. */
@@ -36,6 +37,48 @@ class AutostartTest {
         assertFailsWith<IllegalArgumentException> {
             installedAutostart(Path.of("C:\\Users\\test\\AppData\\Local\\Scripts\\TextTools\\TextTools.ahk"))
         }
+    }
+
+    @Test
+    fun nonStringRegistryValueReadsAsNullAndCanBeClearedOrReplaced() {
+        val exe = Path.of("C:\\Users\\John Doe\\AppData\\Local\\TextTools\\TextTools.exe")
+        val expected = "\"${exe.toAbsolutePath().normalize()}\""
+        var deleted = false
+        var written: String? = null
+
+        val intKey =
+            WindowsRunKey(
+                isWindows = { true },
+                valueExists = { true },
+                readRaw = { 42 },
+                writeString = { written = it },
+                deleteValue = { deleted = true },
+            )
+        assertNull(intKey.read())
+
+        val throwingKey =
+            WindowsRunKey(
+                isWindows = { true },
+                valueExists = { true },
+                readRaw = { throw RuntimeException("Unexpected registry type 4") },
+                writeString = { written = it },
+                deleteValue = { deleted = true },
+            )
+        assertNull(throwingKey.read())
+
+        intKey.apply(enabled = false, exe = exe)
+        assertTrue(deleted)
+        assertNull(written)
+
+        deleted = false
+        intKey.apply(enabled = true, exe = exe)
+        assertFalse(deleted)
+        assertEquals(expected, written)
+
+        written = null
+        throwingKey.apply(enabled = true, exe = exe)
+        assertFalse(deleted)
+        assertEquals(expected, written)
     }
 }
 

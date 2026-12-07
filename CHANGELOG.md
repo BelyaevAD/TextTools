@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.8 — 2026-12-07
+
+- API keys with spaces, line breaks, or non-ASCII characters now fail upfront as an authorization error without logging the key to `TextTools.log`, and error scrubbing hides token-only proxy URLs (`://token@host`).
+- Refinements in the result window appear immediately instead of waiting up to 20 seconds for the price catalogue download, keep controls locked until saving completes, and isolate per-window refinement counts.
+- Startup and window loading survive non-string Windows autostart registry entries and malformed `\u` sequences in `.properties` files, while Settings stays open and reports an error if `ui.properties` cannot be read when saving.
+- Paste and clipboard checks on macOS and Linux no longer call Windows native libraries, Windows installer upgrades preserve existing `ui.properties` and avoid copying mismatched database `-wal`/`-shm` files, and MSI builds track packaging file changes.
+
+Downloads for this version are the Windows installer `TextTools-1.1.8.msi`. The Debian package and the macOS disk image were not rebuilt for this release: `./gradlew clean :app:packageDeb` and `sh packaging/macos/package-dmg.sh`.
+
 ## v1.1.7 — 2026-12-05
 
 - Upgraded Compose Desktop and Material 3 to 1.13.0 along with Ktor 3.6.2, Coroutines 1.11.0, Serialization 1.11.0, JNA 5.19.1, Sentry 8.67.0, Gradle 9.9.3, and ktlint 1.8.0 (now covering `:data` as well).

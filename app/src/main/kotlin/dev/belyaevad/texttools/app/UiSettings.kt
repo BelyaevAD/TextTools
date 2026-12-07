@@ -36,8 +36,12 @@ internal fun importScriptSettings(
     val marker = dataDir.resolve("legacy-imported")
     if (Files.exists(marker) || secretUnreadable(graph.secrets, SecretSlot.ApiKey)) return
     if (hasApiKey(graph.secrets)) {
-        Files.createDirectories(dataDir)
-        Files.write(marker, byteArrayOf())
+        try {
+            Files.createDirectories(dataDir)
+            Files.write(marker, byteArrayOf())
+        } catch (_: IOException) {
+            // A read-only data folder must not stop startup.
+        }
         return
     }
     val local = localAppData?.takeIf { it.isNotBlank() }
@@ -107,7 +111,13 @@ internal fun loadSettings(
             loaded.settings.copy(autostart = enabled)
         }
     if (loaded.rewrite || next != loaded.settings) {
-        writeUiSettings(next, persistAutostart = loaded.autostartStored != null || exe != null, dataDir = dataDir)
+        try {
+            writeUiSettings(next, persistAutostart = loaded.autostartStored != null || exe != null, dataDir = dataDir)
+        } catch (_: IOException) {
+            // A read-only or unreadable settings file must not stop startup.
+        } catch (_: IllegalArgumentException) {
+            // A malformed settings file must not stop startup.
+        }
     }
     return next
 }

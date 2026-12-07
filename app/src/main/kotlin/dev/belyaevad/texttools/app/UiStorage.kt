@@ -77,14 +77,11 @@ internal fun prepareUserData(
     val source = local?.let { Path.of(it, "TextTools") }
     if (source == null || source == dest) return
     Files.createDirectories(dest)
-    for (name in listOf(
-        "texttools.db",
-        "texttools.db-wal",
-        "texttools.db-shm",
-        "ui.properties",
-        "TextTools_last.txt",
-        "sentry.properties",
-    )) {
+    if (copyIfMissing(source.resolve("texttools.db"), dest.resolve("texttools.db"))) {
+        copyIfMissing(source.resolve("texttools.db-wal"), dest.resolve("texttools.db-wal"))
+        copyIfMissing(source.resolve("texttools.db-shm"), dest.resolve("texttools.db-shm"))
+    }
+    for (name in listOf("ui.properties", "TextTools_last.txt", "sentry.properties")) {
         copyIfMissing(source.resolve(name), dest.resolve(name))
     }
     moveNewerWindowPositions(source.resolve("windows.properties"), dest.resolve("windows.properties"))
@@ -105,9 +102,10 @@ internal fun prepareUserData(
 private fun copyIfMissing(
     from: Path,
     to: Path,
-) {
-    if (!Files.isRegularFile(from) || Files.exists(to)) return
+): Boolean {
+    if (!Files.isRegularFile(from) || Files.exists(to)) return false
     Files.copy(from, to)
+    return true
 }
 
 /** Older builds wrote this file into the install folder. Keep the newer copy, then remove the install-folder one. */

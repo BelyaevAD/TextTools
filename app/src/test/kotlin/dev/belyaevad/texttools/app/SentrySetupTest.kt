@@ -48,6 +48,21 @@ class SentrySetupTest {
         assertEquals("Bearer •••• https://••••@proxy.example:8080/x sk-••••", text)
         assertTrue(!text.contains("secret"))
         assertTrue(!text.contains("abcdefgh"))
+        val tokenProxy = scrubSentryText("http://secretToken@proxy.example:8080")
+        assertEquals("http://••••@proxy.example:8080", tokenProxy)
+        assertTrue("secretToken" !in tokenProxy)
         assertEquals("model risk-assessment-v1", scrubSentryText("model risk-assessment-v1"))
+    }
+
+    @Test
+    fun loadSentryFileIgnoresMalformedUnicodeEscape() {
+        val root = Files.createTempDirectory("tt-sentry-bad")
+        try {
+            val file = root.resolve("sentry.properties")
+            Files.writeString(file, "dsn=C:\\users\\bad\\n")
+            assertEquals(SentryFile(), loadSentryFile(file))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
     }
 }

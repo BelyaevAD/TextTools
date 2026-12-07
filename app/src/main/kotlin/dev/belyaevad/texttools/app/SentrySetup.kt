@@ -48,6 +48,8 @@ fun loadSentryFile(path: Path?): SentryFile {
         parseSentryConfig(props)
     } catch (_: IOException) {
         SentryFile()
+    } catch (_: IllegalArgumentException) {
+        SentryFile()
     }
 }
 
@@ -117,7 +119,7 @@ private fun scrubEvent(event: SentryEvent): SentryEvent {
 private val reportErrors = AtomicBoolean(false)
 
 private val BEARER = Regex("(?i)bearer\\s+\\S+")
-private val PROXY_USER = Regex("://[^\\s/@]+:[^\\s/@]+@")
+private val PROXY_USER = Regex("://[^\\s/@]+@")
 private val SK_KEY = Regex("\\bsk-[A-Za-z0-9_\\-]{8,}")
 
 private const val SENTRY_FILE = "sentry.properties"

@@ -1,6 +1,8 @@
 package dev.belyaevad.texttools.app
 
+import dev.belyaevad.texttools.app.ui.loadWindowProperties
 import dev.belyaevad.texttools.domain.Factory
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
@@ -8,6 +10,7 @@ import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -190,6 +193,75 @@ class UiSettingsTest {
 
             val unreadableProxy = readUi(proxy = "", proxyUnreadable = true, dataDir = dir)
             assertEquals(true, unreadableProxy.settings.proxyOn)
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun prepareUserDataCopiesWalOnlyWithDatabase() {
+        val root = Files.createTempDirectory("ui-prepare-wal")
+        try {
+            val local = root.resolve("local")
+            val source = Files.createDirectories(local.resolve("TextTools"))
+            Files.write(source.resolve("texttools.db"), byteArrayOf(1, 2, 3))
+            Files.write(source.resolve("texttools.db-wal"), byteArrayOf(4, 5))
+            Files.write(source.resolve("texttools.db-shm"), byteArrayOf(6, 7))
+
+            val existingDest = Files.createDirectories(root.resolve("existing"))
+            Files.write(existingDest.resolve("texttools.db"), byteArrayOf(9))
+            prepareUserData(dest = existingDest, localAppData = local.toString())
+            assertContentEquals(byteArrayOf(9), Files.readAllBytes(existingDest.resolve("texttools.db")))
+            assertFalse(Files.exists(existingDest.resolve("texttools.db-wal")))
+            assertFalse(Files.exists(existingDest.resolve("texttools.db-shm")))
+
+            val freshDest = Files.createDirectories(root.resolve("fresh"))
+            prepareUserData(dest = freshDest, localAppData = local.toString())
+            assertContentEquals(byteArrayOf(1, 2, 3), Files.readAllBytes(freshDest.resolve("texttools.db")))
+            assertContentEquals(byteArrayOf(4, 5), Files.readAllBytes(freshDest.resolve("texttools.db-wal")))
+            assertContentEquals(byteArrayOf(6, 7), Files.readAllBytes(freshDest.resolve("texttools.db-shm")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readUiHandlesMalformedUnicodeEscapeWithoutCrashing() {
+        val dir = Files.createTempDirectory("ui-bad-escape")
+        try {
+            Files.writeString(dir.resolve(UI_FILE), "path=C:\\users\\bad\\n")
+            val loaded = readUi(proxy = "", dataDir = dir)
+            assertEquals(Factory.defaultSettings, loaded.settings)
+            assertFalse(loaded.rewrite)
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun writeUiSettingsThrowsWhenExistingFileCannotBeRead() {
+        val dir = Files.createTempDirectory("ui-unreadable-write")
+        try {
+            val file = dir.resolve(UI_FILE)
+            val raw = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x80.toByte())
+            Files.write(file, raw)
+            assertFailsWith<IOException> {
+                writeUiSettings(Factory.defaultSettings, persistAutostart = true, dataDir = dir)
+            }
+            assertContentEquals(raw, Files.readAllBytes(file))
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun loadWindowPropertiesHandlesMalformedUnicodeEscape() {
+        val dir = Files.createTempDirectory("win-bad-escape")
+        try {
+            val file = dir.resolve("windows.properties")
+            Files.writeString(file, "settings.x=C:\\users\\bad\\n")
+            val props = loadWindowProperties(file)
+            assertTrue(props.isEmpty)
         } finally {
             dir.toFile().deleteRecursively()
         }

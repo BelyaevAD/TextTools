@@ -138,7 +138,6 @@ internal fun toolWindows(
     slot: SettingsSlot,
     settings: Settings,
     actions: WindowActions,
-    refineChars: IntArray,
     language: String,
 ) {
     if (open.showBanner) {
@@ -148,6 +147,7 @@ internal fun toolWindows(
     }
     open.shown?.let { result ->
         key(result) {
+            val refineChars = remember { intArrayOf(0) }
             ResultWindow(
                 title = result.title,
                 text = result.text,

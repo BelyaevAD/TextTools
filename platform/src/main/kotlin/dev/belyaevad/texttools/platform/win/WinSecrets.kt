@@ -84,18 +84,32 @@ fun autostartEnabled(
  * A development launch has no exe and this call does nothing.
  * A refused registry call is ignored, as the old `reg.exe` exit codes were: it must not stop the start or Settings.
  */
-class WindowsRunKey {
+class WindowsRunKey internal constructor(
+    private val isWindows: () -> Boolean,
+    private val valueExists: () -> Boolean,
+    private val readRaw: () -> Any?,
+    private val writeString: (String) -> Unit,
+    private val deleteValue: () -> Unit,
+) {
+    constructor() : this(
+        isWindows = ::windowsHost,
+        valueExists = { Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE) },
+        readRaw = { Advapi32Util.registryGetValue(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE) },
+        writeString = { value ->
+            Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, RUN_PATH) // reg add created a missing Run key too
+            Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE, value)
+        },
+        deleteValue = { Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE) },
+    )
+
+    @Suppress("TooGenericExceptionCaught") // JNA Advapi32Util throws RuntimeException on unexpected registry value types.
     fun read(): String? {
-        if (!windowsHost()) return null
+        if (!isWindows()) return null
         return try {
-            if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE)) {
-                Advapi32Util.registryGetStringValue(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE)
-            } else {
-                null
-            }
+            if (valueExists()) readRaw() as? String else null
         } catch (_: Win32Exception) {
             null
-        } catch (_: ClassCastException) {
+        } catch (_: RuntimeException) {
             null // A value that is not a string reads as "no TextTools command".
         }
     }
@@ -104,15 +118,13 @@ class WindowsRunKey {
         enabled: Boolean,
         exe: Path,
     ) {
-        if (!windowsHost()) return
+        if (!isWindows()) return
         val desired = if (enabled) installedAutostart(exe).command else null
-        if (read() == desired) return
         try {
             if (desired == null) {
-                Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE)
-            } else {
-                Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, RUN_PATH) // reg add created a missing Run key too
-                Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN_PATH, RUN_VALUE, desired)
+                if (valueExists()) deleteValue()
+            } else if (read() != desired) {
+                writeString(desired)
             }
         } catch (_: Win32Exception) {
             // A refused write leaves the value as it was; the next start or save tries again.

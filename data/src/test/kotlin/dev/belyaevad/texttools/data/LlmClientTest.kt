@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.IllegalHeaderValueException
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -211,6 +212,54 @@ class LlmClientTest {
             val client = HttpClient(MockEngine) { engine { addHandler { throw stopped } } }
             val error = assertFailsWith<CancellationException> { ask(client) }
             assertEquals("stopped", error.message)
+        }
+
+    @Test
+    fun invalidApiKeyCharactersFailAsUnauthorizedWithoutLeakingKey() =
+        runBlocking {
+            var calls = 0
+            val client = LlmClient(http = replying { calls += 1 })
+            val invalidKeys = listOf("sk-abc\nsecret", "sk-abc secret", "sk-ключ")
+            val secrets = listOf("secret", "sk-abc", "sk-ключ")
+            for (key in invalidKeys) {
+                val completeError =
+                    assertFailsWith<AppException>(key) {
+                        client.complete("https://api.openai.com/v1", key, "m", listOf(ChatMessage("user", "hi")))
+                    }
+                val modelsError =
+                    assertFailsWith<AppException>(key) {
+                        client.modelIds("https://api.openai.com/v1", key)
+                    }
+                for (error in listOf(completeError, modelsError)) {
+                    assertEquals(ErrorReason.UNAUTHORIZED, error.reason, key)
+                    val trace = error.stackTraceToString()
+                    for (secret in secrets) {
+                        assertTrue(secret !in error.message.orEmpty(), key)
+                        assertTrue(secret !in trace, key)
+                    }
+                }
+            }
+            assertEquals(0, calls)
+
+            var emptyKeyCalls = 0
+            val completeClient = LlmClient(http = counter { emptyKeyCalls += 1 })
+            val (text, _) = completeClient.complete("http://127.0.0.1:11434/v1", "", "m", listOf(ChatMessage("user", "hi")))
+            assertEquals("ok", text)
+            val modelsClient = LlmClient(http = replying { emptyKeyCalls += 1 })
+            assertEquals(emptyList(), modelsClient.modelIds("http://127.0.0.1:11434/v1", ""))
+            assertEquals(2, emptyKeyCalls)
+        }
+
+    @Test
+    fun anIllegalHeaderValueFromTheEngineIsUnauthorizedWithoutLeakingHeader() =
+        runBlocking {
+            val error =
+                assertFailsWith<AppException> {
+                    ask(throwing(IllegalHeaderValueException("Bearer sk-secret-value", 7)))
+                }
+            assertEquals(ErrorReason.UNAUTHORIZED, error.reason)
+            assertTrue("sk-secret-value" !in error.message.orEmpty())
+            assertTrue("sk-secret-value" !in error.stackTraceToString())
         }
 }
 
